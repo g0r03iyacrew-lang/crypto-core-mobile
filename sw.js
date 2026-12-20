@@ -1,8 +1,3 @@
-/* Don't cache credentials, API responses, or account data. Never replay v3.1. */
-const C='core-mobile-35';
+/* Network-only service worker. Never present stale prices or old auth UI offline. */
 self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
-self.addEventListener('activate',e=>e.waitUntil((async()=>{
-  for(const name of await caches.keys())if(name.startsWith('core-mobile-')&&name!==C)await caches.delete(name);
-  await self.clients.claim();
-})()));
-// Network only: offline navigation must not present an obsolete trading interface.
+self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const n of await caches.keys())if(n.startsWith('core-mobile-'))await caches.delete(n);await self.clients.claim()})()));
