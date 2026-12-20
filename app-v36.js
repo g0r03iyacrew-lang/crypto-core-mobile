@@ -34,7 +34,8 @@ function status(txt,style=''){ $('status').textContent=txt;$('status').className
 function forecastMessage(txt){progress=txt;$('progress').textContent=txt}
 function setButtons(){for(const b of document.querySelectorAll('[data-h]'))b.setAttribute('aria-pressed',String(+b.dataset.h===horizon));for(const b of document.querySelectorAll('[data-frame]'))b.setAttribute('aria-pressed',String(+b.dataset.frame===frame));$('favorite').setAttribute('aria-pressed',String(favorites.has(symbol)));$('favorite').textContent=favorites.has(symbol)?'★':'☆';$('onlyFav').setAttribute('aria-pressed',String(onlyFav));$('calculate').disabled=!!job||!!worker;$('calculate').textContent=job||worker?'Расчёт…':'Рассчитать прогноз';$('refresh').disabled=pollBusy}
 function renderHeader(){const t=market[symbol];$('asset').textContent=pair(symbol);$('venue').textContent=M.SOURCES[source].name+' · Spot';$('price').textContent=freshTicker(t)?price(t.price):'—';$('priceTime').textContent=freshTicker(t)?'Котировка '+stamp(t.at):'Нет свежей котировки';$('change').textContent=freshTicker(t)?pct(t.change):'—';$('change').className='change '+(freshTicker(t)?trend(t.change):'');if(marketError)status(marketError,'err');else if(Object.values(market).some(freshTicker))status('Публичный рынок · '+M.SOURCES[source].name+' · '+stamp(Math.max(...Object.values(market).filter(freshTicker).map(x=>x.at))),'ok');else status('Нет свежих котировок','err');}
-function probabilities(p){const d=el('div');p.forEach((v,i)=>{const row=el('div','probrow'),tr=el('div','track'),fill=el('i');fill.style.width=(v*100)+'%';fill.style.background=bar[i];tr.append(fill);row.append(el('span',color[i],label[i]),tr,el('b','',Math.round(v*100)+'%'));d.append(row)});return d}
+function roundedShares(p){const values=p.map(v=>v*100),out=values.map(Math.floor),order=values.map((v,i)=>i).sort((a,b)=>(values[b]-out[b])-(values[a]-out[a])||a-b);for(let n=100-out.reduce((s,v)=>s+v,0),i=0;i<n;i++)out[order[i]]++;return out;}
+function probabilities(p){const d=el('div'),rounded=roundedShares(p);p.forEach((v,i)=>{const row=el('div','probrow'),tr=el('div','track'),fill=el('i');fill.style.width=(v*100)+'%';fill.style.background=bar[i];tr.append(fill);row.append(el('span',color[i],label[i]),tr,el('b','',rounded[i]+'%'));d.append(row)});return d}
 function renderForecast(){
  $('forecastFresh').textContent=currentForecast()?'Свеча '+stamp(forecast.anchor):'Нет свежего расчёта';
  if(!currentForecast()){set('forecastResult',el('div','headline neutral',forecastError?'Прогноз недоступен':'Ожидание расчёта'),el('p','muted',forecastError||'Нужны свежие закрытые свечи и контроль качества модели.'));$('progress').textContent=progress;return;}
@@ -57,7 +58,7 @@ function renderContext(){
 }
 function renderDepth(){if(!freshDepth()){set('depth','Нет свежего снимка стакана');$('depthTime').textContent='—';return;}
  const d=depth;$('depthTime').textContent=stamp(d.ts);const b=el('div','depthbar'),f=el('i');f.style.width=((d.imbalance??0)*100)+'%';b.append(f);
- const a=[grid(metric('Лучший bid',price(d.bid)),metric('Лучший ask',price(d.ask)),metric('Спред',num(d.spread,4)+'%'),metric('Объём ±0,5%',num(d.bs+d.as,0)+' USDT'))];
+ const a=[grid(metric('Лучший bid',price(d.bid)),metric('Лучший ask',price(d.ask)),metric('Спред',d.spread>0&&d.spread<.0001?'<0,0001%':num(d.spread,4)+'%'),metric('Объём ±0,5%',num(d.bs+d.as,0)+' USDT'))];
  if(d.imbalance!==null)a.push(b,line('Покупки / продажи',Math.round(d.imbalance*100)+'% / '+Math.round((1-d.imbalance)*100)+'%','По видимым заявкам; до 50 уровней на сторону'));
  set('depth',...a);
 }
