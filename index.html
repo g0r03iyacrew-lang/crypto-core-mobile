@@ -4,47 +4,60 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b1018">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://api.bybit.com https://api.bybit.eu; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'self'">
-<title>CRYPTO CORE 3.4 MOBILE</title>
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png">
-<style>button,select{min-height:44px;font-size:16px} main{overflow-wrap:anywhere} .layout>*{min-width:0} .tile{min-width:0}*{box-sizing:border-box}body{background:#0b1018;color:#dce6f3;font:14px system-ui;margin:0}main{max-width:1450px;margin:auto;padding:16px}header,.panel{background:#131c28;border:1px solid #263549;border-radius:12px;padding:16px;margin-bottom:12px}h1{font-size:22px;margin:0;color:#55e2b2}h2{font-size:15px;margin:0 0 12px}small{color:#91a5bd}button,select{background:#22354a;color:white;border:1px solid #39536d;padding:10px;border-radius:7px;cursor:pointer}button:disabled{opacity:.5}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.stats,.market{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}.tile{background:#101925;border:1px solid #263549;border-radius:8px;padding:12px}.big{font-size:24px;font-weight:bold}.green{color:#55e2b2}.red{color:#ff7189}.muted{color:#91a5bd}.layout{display:grid;grid-template-columns:2fr 1fr;gap:12px}canvas{width:100%;height:230px}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px;border-bottom:1px solid #263549} .scroll{overflow:auto;max-height:300px} @media(max-width:750px){.layout{grid-template-columns:1fr}.market{grid-template-columns:repeat(2,1fr)}}  input{font:inherit;color:#dce6f3;width:100%;margin:8px 0} input::file-selector-button{background:#22354a;color:white;border:1px solid #39536d;border-radius:7px;padding:12px} .control-line{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px} .control-line select{max-width:100%} .warning{color:#e7ba60} .market button{text-align:left;color:inherit;min-height:84px;font-size:14px} .market button.active{border-color:#55e2b2} .market button:disabled{opacity:.7} .listrow{padding:9px 0;border-bottom:1px solid #263549} .scroll{overflow-wrap:anywhere} .muted{line-height:1.55} .big{overflow-wrap:anywhere} details summary{cursor:pointer;padding:8px 0} #accountStatus,#status,#riskPanel{white-space:pre-line} .panel.stats{margin-bottom:12px} @media(max-width:400px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.big{font-size:20px}main{padding:10px}header,.panel{padding:12px}}pre{white-space:pre-wrap;overflow-wrap:anywhere}body{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}</style>
-<script src="bybit-v34.js" defer></script><script src="core-v34.js" defer></script>
-</head><body><main>
-<header>
-<h1>◈ CRYPTO CORE / 3.4 MOBILE</h1>
-<small>RUBBER BAND ENGINE · BYBIT SPOT · REAL ACCOUNT · READ ONLY</small>
-<p id="mobileNote" class="muted">Реальные данные биржи. При закрытии приложения мониторинг приостанавливается. Сделки из приложения отключены.</p>
-<div class="controls"><button id="start">Запустить</button><button id="stop">Пауза</button><button id="export" disabled>CSV исполнений</button><select id="pair" aria-label="Торговая пара"></select></div>
-<p id="feed">Рынок не подключён</p><p id="status" role="status">Ожидание</p>
-</header>
-<section class="panel" id="account">
-<h2>BYBIT · Подключение реального счёта</h2>
-<label for="region">Биржа, на которой создан ключ</label>
-<div class="control-line"><select id="region"><option value="global">Bybit Global (bybit.com)</option><option value="eu">Bybit EU (bybit.eu)</option></select><button id="checkNetwork">Проверить сеть</button></div>
-<p class="muted">Выберите только свой регион. Для Bybit EU личные API могут быть недоступны; не переключайтесь между регионами для обхода ограничений.</p>
-<label for="keyFile">Выбрать локальный файл ключей (.txt)</label><input id="keyFile" type="file" accept=".txt,.json,text/plain,application/json">
-<label><input id="remember" type="checkbox" checked style="width:auto"> Запомнить ключ на этом iPhone (права только чтения)</label><div class="control-line"><button id="connect" disabled>Подключить счёт</button><button id="refreshAccount" disabled>Обновить счёт</button><button id="forget">Удалить ключ с устройства</button></div>
-<p id="accountStatus" role="status">Счёт не подключён</p>
-<details><summary>Как подключить ключ один раз</summary>
-<p>Создайте новый системный HMAC-ключ Bybit с правами только чтения. Отзовите ранее показанные ключи. Никогда не загружайте файл ключей на GitHub, в iCloud или в чат.</p>
-<p>В локальном текстовом файле на iPhone укажите две строки:</p>
-<pre>API_KEY=ваш_новый_ключ
-API_SECRET=ваш_новый_секрет</pre>
-<p>Поддерживается и старый формат YOUR_API_KEY / YOUR_SECRET_KEY. Выберите файл и нажмите «Подключить счёт». Секрет импортируется как неизвлекаемый HMAC CryptoKey. Если включено запоминание, ключ сохраняется в хранилище браузера только после проверки прав. Сам файл не отправляется. Хранилище не является iOS Keychain; если его очистить, понадобится новый импорт. Другие страницы того же домена GitHub Pages и изменённый код сайта потенциально могут воспользоваться сохранённым ключом, поэтому допускаются исключительно ключи на чтение. Не сохраняйте ключ, если не доверяете всему сайту и его обновлениям.</p>
-</details>
+<title>CRYPTO CORE 3.5 MOBILE</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="styles-v35.css">
+<script src="bybit-v35.js" defer></script><script src="forecast-v35.js" defer></script><script src="core-v35.js" defer></script>
+</head><body>
+<header class="topbar"><div class="top-inner">
+<div class="brand"><div class="mark" aria-hidden="true">◈</div><div><h1>CRYPTO CORE <small>3.5</small></h1><p>BYBIT · REAL ACCOUNT · READ ONLY</p></div></div>
+<div class="connection"><span id="marketBadge" class="pill">Ожидание</span><button id="start" class="compact primary" aria-label="Запустить или обновить мониторинг">Старт</button><button id="stop" class="compact" aria-label="Пауза мониторинга">Пауза</button></div>
+<div class="statusline"><span id="feed">Рынок не подключён</span><span id="status" role="status">Ожидание</span></div>
+<div class="selectbar"><label for="pair">Инструмент</label><select id="pair" aria-label="Торговая пара"></select><button id="favoritePair" class="compact" aria-label="Добавить или убрать пару из избранного" aria-pressed="false">☆</button></div>
+</div></header>
+<main>
+<section id="viewHome" class="view">
+<div class="section-head"><h2>Обзор</h2><span class="subtle">Реальные данные · Spot</span></div>
+<div class="hero panel"><span class="eyebrow">Unified · Стоимость счёта</span><div class="hero-total" id="homeEquity">—</div><p id="homeAccount" class="muted">Счёт не подключён</p><button id="goAccount" class="primary">Подключить счёт</button></div>
+<div id="stats" class="stats"></div>
+<div class="panel selected-asset"><div class="section-head"><h2 id="homeSymbol">BTC/USDT</h2><span id="homeChange" class="muted">—</span></div><div class="hero-total small-total" id="homePrice">—</div><div class="muted" id="homeSignal">Нет свежего анализа</div><div class="controls"><button id="goMarket">Подробнее о рынке</button><button id="goForecast" class="primary">Прогноз движения</button></div></div>
+<div class="panel"><div class="section-head"><h2>Лидеры рынка · 24 ч</h2><span class="subtle">Из 20 пар</span></div><div id="homeLeaders" class="stack">Нет свежих котировок</div></div>
+<div class="panel"><div class="section-head"><h2>Контроль рисков</h2><button id="kill" class="danger compact">Стоп</button></div><p id="riskPanel" class="muted"></p><details><summary>Как работает контроль</summary><p>Пороги прежней риск-модели: дневное изменение 3%, просадка 10%, резкое снижение рынка. Изменения equity не равны прибыли/убытку, так как возможны пополнения и выводы. Приложение не закрывает позиции и не отменяет ордера.</p></details></div>
 </section>
-<div class="panel stats" id="stats"></div>
-<div class="layout"><div>
-<div class="panel"><h2 id="chartTitle">Рынок</h2><canvas id="chart"></canvas><small>Цена / средняя SMA20 / полосы ±2σ · закрытые свечи</small></div>
-<div class="panel"><h2>MARKET SCANNER · 20 пар из нашего списка</h2><div class="market" id="market"></div></div></div>
-<div>
-<div class="panel"><h2>ANALYTICAL AGENTS</h2><div id="agents"></div></div>
-<div class="panel"><h2>Активы · Unified</h2><div id="positions" class="scroll">Нет соединения</div></div>
-<div class="panel"><h2>Активы · Funding</h2><div id="funding" class="scroll">Нет соединения</div></div>
-<div class="panel"><h2>Открытые спотовые ордера</h2><div id="orders" class="scroll">Нет соединения</div></div>
-<div class="panel"><h2>Фактические исполнения · Spot</h2><div class="scroll" id="log">Нет соединения</div></div>
-</div></div>
-<section class="panel"><h2>CAPITAL PROTECTION · Мониторинг</h2><p id="riskPanel"></p><button id="kill" style="background:#922f42;color:white">Остановить мониторинг</button><p class="muted">Пороги прежней риск-модели: дневное изменение 3%, просадка 10%, резкое снижение рынка. Изменения баланса не равны прибыли/убытку (вводы и выводы учитываются в equity). Ограничения позиции и экспозиции пока не исполняются на бирже. Эта версия не закрывает позиции и не отменяет ордера.</p></section>
-<div class="panel"><h2>HISTORICAL BACKTEST LAB</h2><small>Ретроспективная проверка правил на реальных исторических свечах Bybit. Результат — процентная оценка модели, не баланс счёта и не реальные сделки. Комиссии и спред — допущения (исторический стакан недоступен).</small>
-<div class="controls"><select id="btPair" aria-label="Пара для анализа"></select><select id="btDays" aria-label="Дней"><option>7</option><option>30</option><option>90</option></select><select id="btInterval" aria-label="Интервал"><option>1m</option><option>5m</option></select><button id="btRun">Проверить историю</button></div><p id="btStatus">Ожидание</p><div id="btResult" class="stats"></div></div>
-<div class="panel"><h2>ADAPTIVE LEARNING LAB</h2><small>Хронологическое разделение 50/25/25: обучение, выбор модели, независимый контроль. Модель меняет только аналитические сигналы после ручного принятия.</small><div class="controls"><button id="learnRun" disabled>Обучить на истории</button><button id="learnApply" disabled>Применить к анализу</button><button id="learnReset">Базовые параметры</button></div><p id="learnStatus">Сначала загрузите историю.</p><div id="learnResult" class="scroll"></div><p id="modelStatus">Базовая модель</p></div>
-</main></body></html>
+<section id="viewMarket" class="view" hidden>
+<div class="section-head"><h2>Рынок</h2><span class="subtle">Spot · USDT</span></div>
+<div class="panel chart-panel"><div class="section-head"><h2 id="chartTitle">Рынок</h2><span id="chartMeta" class="subtle">1m · SMA20</span></div><canvas id="chart" aria-label="График цены и полос SMA20"></canvas><div class="legend"><span><i class="swatch price-line"></i>Цена</span><span><i class="swatch sma-line"></i>SMA20</span><span><i class="swatch band-line"></i>±2σ</span></div><div id="chartRange" class="muted"></div></div>
+<div class="panel"><div class="section-head"><h2>Сканер</h2><span id="marketCount" class="subtle">20 пар</span></div><div class="filterrow"><input id="marketSearch" type="search" placeholder="Поиск пары" aria-label="Поиск пары" autocomplete="off"><select id="marketSort" aria-label="Сортировка"><option value="list">По списку</option><option value="move">Движение 24 ч</option><option value="score">Консенсус</option></select><button id="favoriteOnly" class="compact" aria-pressed="false">☆ Избр.</button></div><div class="market" id="market"></div></div>
+<div class="panel"><h2>Аналитические агенты</h2><div id="agents"></div></div>
+</section>
+<section id="viewForecast" class="view" hidden>
+<div class="section-head"><h2>Прогноз движения</h2><span id="forecastPair" class="subtle">BTC/USDT</span></div>
+<div class="panel forecast-control"><div class="horizon" role="group" aria-label="Горизонт прогноза"><button id="h15" aria-pressed="true" class="selected">15 мин</button><button id="h30" aria-pressed="false">30 мин</button><button id="h60" aria-pressed="false">1 час</button></div><button id="forecastRun" class="primary">Рассчитать прогноз</button><p id="forecastStatus" role="status" class="muted">Для прогноза нужны закрытые свечи Bybit 5m.</p></div>
+<div class="panel" id="forecastResult"><p class="muted">Нет расчёта</p></div>
+<div class="panel"><h2>Проверка модели</h2><div id="forecastValidation" class="stack muted">Нет результатов проверки</div><details><summary>Метод и ограничения</summary><p>2 400 закрытых свечей 5m (около 8,3 суток). Восемь признаков цены, волатильности и объёма. Поиск 35 близких исторических ситуаций. Хронологическое разделение 70/30, неперекрывающиеся целевые интервалы, без использования будущих свечей в признаках. Сравнение Brier score с базовыми частотами; меньше — лучше. Направление показывается только при улучшении Brier не менее 0,01, достаточной поддержке аналогами и разнице долей двух ведущих классов не менее 8 п.п. Пороги фиксированы. Brier и доля верных классов рассчитаны для модели аналогов на всей отложенной выборке; это не вероятность прибыли. Границы классов ±0,15% фиксированы и не учитывают комиссии. Диапазон P20–P80 описывает исторические аналоги и не гарантирует будущую цену. Прошлые наблюдения не гарантируют будущий результат. Данные не используются для торговли.</p></details></div>
+</section>
+<section id="viewAccount" class="view" hidden>
+<div class="section-head"><h2>Счёт Bybit</h2><span id="accountBadge" class="pill">Не подключён</span></div>
+<section class="panel" id="account"><div class="section-head"><h2>Подключение</h2><span class="subtle">Только чтение</span></div><p id="accountStatus" role="status" class="status-card">Счёт не подключён</p>
+<div id="authSetup"><label for="region">Регион, где создан ключ</label><div class="control-line"><select id="region"><option value="global">Bybit Global</option><option value="eu">Bybit EU</option></select><button id="checkNetwork">Проверить сеть</button></div><p id="networkStatus" class="muted">Проверка сети не проверяет ключ.</p>
+<div class="horizon" role="group" aria-label="Способ подключения"><button id="modeFile" class="selected" aria-pressed="true">Из файла</button><button id="modeManual" aria-pressed="false">Ввести ключи</button></div>
+<div id="authFile"><label for="keyFile">Локальный файл ключей</label><input id="keyFile" type="file" accept=".txt,.json,text/plain,application/json"><p id="fileStatus" class="muted">Выберите файл .txt или .json</p></div>
+<div id="authManual" hidden><label for="manualKey">API Key</label><input id="manualKey" type="password" maxlength="256" placeholder="Вставить ключ" autocomplete="off" autocapitalize="off" spellcheck="false"><label for="manualSecret">API Secret</label><input id="manualSecret" type="password" maxlength="256" placeholder="Вставить секрет" autocomplete="off" autocapitalize="off" spellcheck="false"><p class="muted">Поля очищаются после попытки авторизации.</p></div>
+<label class="checkline"><input id="remember" type="checkbox"> Запомнить на этом iPhone</label><p class="muted">Только при доверии всем страницам этого домена GitHub Pages.</p><button id="connect" class="primary wide" disabled>Подключить счёт</button></div>
+<div id="authActions"><button id="refreshAccount" class="primary" disabled>Обновить счёт</button><button id="forget" class="danger">Удалить ключ</button></div>
+<p id="mobileNote" class="muted">При сворачивании приложения мониторинг приостанавливается. Ордера не отправляются.</p>
+<details><summary>Справка и безопасность</summary><p>Создайте новый системный HMAC-ключ только для чтения. Отзовите ранее раскрытые ключи. Выберите регион создания; EU поддерживает не все типы персональных API. Не обходите региональные ограничения.</p><p>Файл .txt (локально, не в GitHub, iCloud или чате):</p><pre>API_KEY=ваш_новый_ключ
+API_SECRET=ваш_новый_секрет</pre><p>Можно также вставить ключ и секрет напрямую в скрытые поля. Секрет импортируется в неизвлекаемый CryptoKey. API Key и подпись отправляются только выбранному официальному API. Запоминание хранит CryptoKey в IndexedDB, не в iOS Keychain. Другой код на том же origin потенциально может воспользоваться им; используйте исключительно ключи на чтение. Очистка данных браузера потребует нового импорта. Не отправляйте скриншоты ключа.</p></details></section>
+<div class="panel"><h2>Активы · Unified</h2><div id="positions" class="stack">Нет соединения</div></div>
+<div class="panel"><h2>Активы · Funding</h2><div id="funding" class="stack">Нет соединения</div></div>
+<div class="panel"><h2>Открытые спотовые ордера</h2><div id="orders" class="stack">Нет соединения</div></div>
+<div class="panel"><div class="section-head"><h2>Исполнения · Spot</h2><button id="export" class="compact" disabled>CSV</button></div><div id="log" class="stack">Нет соединения</div></div>
+</section>
+<section id="viewLab" class="view" hidden>
+<div class="section-head"><h2>Лаборатория</h2><span class="subtle">Исследования</span></div>
+<div class="panel"><h2>Historical Backtest</h2><p class="muted">Проверка правил на исторических свечах Bybit. Результат — процентная оценка модели, не баланс счёта и не реальные сделки. Комиссии и спред — допущения.</p><div class="controls"><select id="btPair" aria-label="Пара для анализа"></select><select id="btDays" aria-label="Дней"><option>7</option><option>30</option><option>90</option></select><select id="btInterval" aria-label="Интервал"><option>1m</option><option>5m</option></select><button id="btRun" class="primary">Проверить историю</button></div><p id="btStatus" role="status">Ожидание</p><div id="btResult" class="stats"></div></div>
+<div class="panel"><h2>Adaptive Learning</h2><p class="muted">Хронологическое разделение 50/25/25. Модель меняет только аналитические сигналы после ручного принятия.</p><div class="controls"><button id="learnRun" disabled>Обучить на истории</button><button id="learnApply" disabled>Применить к анализу</button><button id="learnReset">Базовые параметры</button></div><p id="learnStatus">Сначала загрузите историю.</p><div id="learnResult" class="stack"></div><p id="modelStatus" class="muted">Базовая модель</p></div>
+</section>
+</main>
+<nav class="bottomnav" aria-label="Разделы приложения"><div class="nav-inner">
+<button id="navHome" aria-current="page"><span class="nav-icon">⌂</span>Обзор</button><button id="navMarket"><span class="nav-icon">▥</span>Рынок</button><button id="navForecast"><span class="nav-icon">⌁</span>Прогноз</button><button id="navAccount"><span class="nav-icon">◈</span>Счёт</button><button id="navLab"><span class="nav-icon">▱</span>Лаб.</button></div></nav>
+</body></html>
