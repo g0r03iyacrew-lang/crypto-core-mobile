@@ -1,1 +1,8 @@
-const C='core-mobile-31';self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(['./','./index.html','./manifest.webmanifest','./icon.png']))));self.addEventListener('fetch',e=>{if(new URL(e.request.url).origin===self.location.origin&&e.request.method==='GET')e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});
+/* Don't cache credentials, API responses, or account data. Never replay v3.1. */
+const C='core-mobile-34';
+self.addEventListener('install',e=>e.waitUntil(self.skipWaiting()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const name of await caches.keys())if(name.startsWith('core-mobile-')&&name!==C)await caches.delete(name);
+  await self.clients.claim();
+})()));
+// Network only: offline navigation must not present an obsolete trading interface.
