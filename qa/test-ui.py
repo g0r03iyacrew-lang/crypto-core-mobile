@@ -16,6 +16,7 @@ threading.Thread(target=server.serve_forever,daemon=True).start()
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.getenv('CHROMIUM_PATH'),headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
     ctx=browser.new_context(viewport={'width':390,'height':844},device_scale_factor=2,is_mobile=True,has_touch=True,locale='ru-RU',service_workers='block')
+    ctx.add_init_script("localStorage.setItem('cc36-prefs', JSON.stringify({source:'global'}))")
     page=ctx.new_page()
     page.clock.install(time=datetime.fromtimestamp(clock/1000,timezone.utc))
     errors=[];paths=[]
@@ -40,19 +41,24 @@ with sync_playwright() as p:
     page.locator('#source').select_option('eu')
     page.locator('#progress').filter(has_text='Проверено').wait_for(timeout=50000)
     assert page.locator('#price').inner_text()!='—'
-    assert page.locator('#forecastResult').inner_text().find('Историческая частота')>=0
-    assert page.locator('#context').inner_text().find('RSI')>=0 and page.locator('#depth').inner_text().find('Спред')>=0
+    assert any(x in page.locator('#forecastResult').inner_text() for x in ('Историческая частота','Оценка сценариев модели'))
+    assert 'RSI' in page.locator('#mtfRows').inner_text() and 'Спред' in page.locator('#depth').inner_text()
     for h in [30,60,240,15]:
         page.locator(f'[data-h="{h}"]').click()
         assert page.locator(f'[data-h="{h}"]').get_attribute('aria-pressed')=='true'
-    for f in [3,12,1]: page.locator(f'[data-frame="{f}"]').click()
+    assert page.locator('.mtf-row').count()==5
+    assert '5 / 5' in page.locator('#mtfSummary').inner_text()
+    for f in [3,12,48,288,1]: page.locator(f'[data-frame="{f}"]').click()
+    page.locator('[data-mtf="288"]').click()
+    assert page.locator('[data-frame="288"]').get_attribute('aria-pressed')=='true'
     assert page.locator('canvas').get_attribute('width') is not None
-    page.screenshot(path=str(base.parent/'v36-live/mobile.png'),full_page=True)
+    page.screenshot(path=str(base.parent/'v37-live/mobile.png'),full_page=True)
     page.locator('nav [data-nav=market]').click()
     page.locator('#search').fill('ETH')
     assert page.locator('.marketrow').count()==1
     page.locator('nav [data-nav=validation]').click()
     assert page.locator('.valrow').count()==4
+    assert page.locator('.compare').count()==4
     page.locator('nav [data-nav=settings]').click()
     assert page.get_by_text('Удалить сохранённые ключи',exact=True).is_visible()
     assert page.locator('input[type=password]').count()==0
