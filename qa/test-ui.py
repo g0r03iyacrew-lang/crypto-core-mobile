@@ -52,19 +52,45 @@ with sync_playwright() as p:
     page.locator('[data-mtf="288"]').click()
     assert page.locator('[data-frame="288"]').get_attribute('aria-pressed')=='true'
     assert page.locator('canvas').get_attribute('width') is not None
-    page.screenshot(path=str(base.parent/'v37-live/mobile.png'),full_page=True)
+    page.screenshot(path=str(base.parent/'v38-ui-mobile.png'),full_page=True)
     page.locator('nav [data-nav=market]').click()
     page.locator('#search').fill('ETH')
     assert page.locator('.marketrow').count()==1
     page.locator('nav [data-nav=validation]').click()
     assert page.locator('.valrow').count()==4
     assert page.locator('.compare').count()==4
+    page.locator('nav [data-nav=lab]').click()
+    assert '1\xa0000' in page.locator('#labEquity').inner_text() or '1 000' in page.locator('#labEquity').inner_text()
+    page.locator('#labBuy').click()
+    page.locator('#labStatus').filter(has_text='Виртуальная покупка').wait_for(timeout=15000)
+    assert 'BTC/USDT' in page.locator('#labPosition').inner_text()
+    assert 'Покупка' in page.locator('#labLog').inner_text()
+    assert page.locator('#labBuy').is_disabled()
+    page.locator('#labSell').click()
+    page.locator('#labStatus').filter(has_text='Виртуальная продажа').wait_for(timeout=15000)
+    assert 'Продажа' in page.locator('#labLog').inner_text()
+    assert 'Нет открытой позиции' in page.locator('#labPosition').inner_text()
+    page.locator('#labStart').click()
+    assert 'Входы включены' in page.locator('#labRunState').inner_text()
+    page.locator('#labStop').click()
+    assert 'паузе' in page.locator('#labRunState').inner_text()
+    page.locator('#labEventTitle').fill('Fixture event')
+    page.locator('#labEventUrl').fill('https://example.org/news-fixture')
+    page.locator('#labAddEvent').click()
+    assert 'Fixture event' in page.locator('#labEvents').inner_text()
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    page.screenshot(path=str(base.parent/'v38-lab-mobile.png'),full_page=True)
+    # Persistence after new page load with the same storage.
+    page.reload(wait_until='domcontentloaded')
+    page.locator('nav [data-nav=lab]').click()
+    assert 'Продажа' in page.locator('#labLog').inner_text()
+    assert 'Fixture event' in page.locator('#labEvents').inner_text()
     page.locator('nav [data-nav=settings]').click()
     assert page.get_by_text('Удалить сохранённые ключи',exact=True).is_visible()
     assert page.locator('input[type=password]').count()==0
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors,errors
     assert all(x in ['/v5/market/time','/v5/market/tickers','/v5/market/kline','/v5/market/orderbook'] for x in paths)
-    print('PASS mobile Chromium: real-history fixture, 403, source switch, forecast, horizons, chart, context, depth, filtering, validation, settings, no overflow or private API calls.')
+    print('PASS mobile Chromium: forecasts, chart, market, paper buy and sell, A/B start/pause, news annotation, reload persistence, no overflow or private API calls.')
     browser.close()
 server.shutdown()
