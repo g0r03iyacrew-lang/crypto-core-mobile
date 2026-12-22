@@ -1,0 +1,14 @@
+{
+  "name": "crypto-core-telegram",
+  "version": "4.2.0-rc.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tests/test-cloud.mjs",
+    "deploy": "npm run build && tgcloud push"
+  },
+  "devDependencies": {
+    "@tgcloud/cli": "0.3.0"
+  }
+}

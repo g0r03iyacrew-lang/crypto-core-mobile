@@ -1,0 +1,4 @@
+node_modules/
+.tgcloud/
+dist/
+tgcloud/lib/owner.generated.js

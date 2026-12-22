@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  "static": {"source":"dist","headers":[{"path":"/*","set":{"Referrer-Policy":"no-referrer","X-Content-Type-Options":"nosniff"}}]},
+  "schedules": {"crypto-paper-minute":{"task":"paperTick","cron":"* * * * *"}}
+}

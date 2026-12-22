@@ -1,0 +1,98 @@
+name: CRYPTO CORE Telegram migration
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'qa = local only; preview = check dedicated bot; deploy = publish dedicated bot'
+        type: choice
+        options: [qa, preview, deploy]
+        default: qa
+      confirm_app_id:
+        description: 'For preview/deploy: the NEW dedicated CRYPTO CORE app ID (app123...)'
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: crypto-core-telegram
+  cancel-in-progress: false
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: telegram/package-lock.json
+      - name: Install official CLI and build
+        working-directory: telegram
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test
+      - name: Check JavaScript and original engine tests
+        run: |
+          find telegram/tgcloud -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --check migration-v42.js
+          for f in qa/test-v36.cjs qa/test-v37.cjs qa/test-v38.cjs qa/test-v39.cjs qa/test-v40.cjs qa/test-v411.cjs; do
+            if [ -f "$f" ]; then node "$f"; fi
+          done
+  telegram:
+    needs: qa
+    if: inputs.mode != 'qa' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: telegram
+    env:
+      EXPECTED_APP: ${{ vars.CRYPTO_TGCLOUD_APP_ID }}
+      EXPECTED_BOT: ${{ vars.CRYPTO_TG_BOT_USERNAME }}
+      CONFIRM_APP: ${{ inputs.confirm_app_id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: telegram/package-lock.json
+      - name: Install and build for owner
+        env:
+          CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test
+          npx --no-install tgcloud init --no-git
+      - name: Verify token target and inspect cloud changes
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_APP" =~ ^app[0-9]+$ ]]
+          [[ "$CONFIRM_APP" == "$EXPECTED_APP" ]]
+          [[ "$TGCLOUD_TOKEN" == "$EXPECTED_APP":* ]]
+          [[ "$EXPECTED_BOT" =~ ^[A-Za-z0-9_]{5,32}$ ]]
+          args=$(node -e 'process.stdout.write(JSON.stringify({username:process.env.EXPECTED_BOT}))')
+          npx --no-install tgcloud run tasks/verifyCryptoBot "$args"
+          npx --no-install tgcloud fetch
+          NO_COLOR=1 npx --no-install tgcloud status | tee "$RUNNER_TEMP/crypto-cloud-preview.txt"
+          if grep -Eq "Deleted locally \(still (in snapshot|deployed)\):|^  - " "$RUNNER_TEMP/crypto-cloud-preview.txt"; then
+            echo "Stop: unexpected remote modules, files or schedules would be removed." >&2
+            exit 1
+          fi
+      - name: Deploy reviewed dedicated CRYPTO CORE project
+        if: inputs.mode == 'deploy'
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
+        run: |
+          set -eu
+          npx --no-install tgcloud push
+          npx --no-install tgcloud migrate --dry-run
+          npx --no-install tgcloud migrate --safe
+          npx --no-install tgcloud status
+          npx --no-install tgcloud tasks
+          echo "Mini App address: https://${EXPECTED_APP}.tgcloud.ai/"

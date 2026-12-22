@@ -1,0 +1,3 @@
+import {api} from 'sdk';
+import {OWNER_ID} from '../lib/owner.generated.js';
+export default async function(message){if(message.chat?.type!=='private'||!message.from)return;const cmd=String(message.text||'').split(' ')[0];if(cmd==='/id'){await api.sendMessage({chat_id:message.chat.id,text:'Ваш Telegram ID: '+message.from.id+'\nДля настройки доступа в CRYPTO CORE.'});return;}if(cmd==='/start'){await api.sendMessage({chat_id:message.chat.id,text:message.from.id===OWNER_ID?'CRYPTO CORE · PAPER. Откройте Mini App кнопкой в профиле.':'CRYPTO CORE. Серверное обучение доступно только владельцу. /id — ваш Telegram ID.'});}}
