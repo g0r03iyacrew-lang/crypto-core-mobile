@@ -2,7 +2,7 @@ name: CRYPTO CORE Telegram migration
 on:
   push:
     branches: [main]
-    paths: ['telegram/preview-request.txt']
+    paths: ['telegram/preview-request.txt', 'telegram/first-deploy-request.txt']
   workflow_dispatch:
     inputs:
       mode:
@@ -59,7 +59,7 @@ jobs:
       EXPECTED_APP: app8681209681
       EXPECTED_BOT: AIStudentAliceBot
       CONFIRM_APP: ${{ github.event_name == 'push' && 'app8681209681' || inputs.confirm_app_id }}
-      MODE: ${{ github.event_name == 'push' && 'preview' || inputs.mode }}
+      MODE: ${{ github.event_name == 'push' && github.event.head_commit.message == 'First deployment CRYPTO CORE app8681209681' && 'first-deploy' || github.event_name == 'push' && 'preview' || inputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,6 +90,9 @@ jobs:
           umask 077
           # Check the management API and structured identity result separately.
           # The helper uses only a read-only getFiles call and a minimal getMe task.
+          if [[ "$MODE" == first-deploy ]]; then
+            grep -Fxq 'FIRST_DEPLOY app8681209681 AIStudentAliceBot' first-deploy-request.txt || { echo 'Missing exact first deployment request'; exit 1; }
+          fi
           node check-target.mjs
           NO_COLOR=1 npx --no-install tgcloud fetch >"$RUNNER_TEMP/crypto-fetch.txt" 2>&1 || { echo 'Cloud snapshot fetch failed'; exit 1; }
           if grep -Eiq 'unresolved|server sent no source|no source from the server' "$RUNNER_TEMP/crypto-fetch.txt"; then
@@ -98,18 +101,20 @@ jobs:
           NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-cloud-preview.txt" 2>&1 || { echo 'Cloud status failed'; exit 1; }
           if grep -Eq "Deleted locally \(still (in snapshot|deployed)\):|^  - " "$RUNNER_TEMP/crypto-cloud-preview.txt"; then
             echo 'Existing cloud components would be removed. Replacement must be reviewed separately.'
-            if [[ "$MODE" == deploy ]]; then exit 1; fi
+            if [[ "$MODE" == deploy || "$MODE" == first-deploy ]]; then exit 1; fi
           else
             echo 'No cloud components flagged for deletion.'
           fi
           echo 'Preflight complete. No cloud code or database changes were made.'
       - name: Deploy reviewed CRYPTO CORE project
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'
+        if: env.MODE == 'first-deploy' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy')
         env:
           TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
         run: |
           set -eu
           umask 077
+          # Recheck fresh state immediately before push. Never use --force.
+          if [[ "$MODE" == first-deploy ]]; then node check-target.mjs; fi
           NO_COLOR=1 npx --no-install tgcloud push >"$RUNNER_TEMP/crypto-push.txt" 2>&1 || { echo 'Cloud push failed'; exit 1; }
           echo 'Cloud code push succeeded.'
           NO_COLOR=1 npx --no-install tgcloud migrate --dry-run >"$RUNNER_TEMP/crypto-migrate-preview.txt" 2>&1 || { echo 'Database migration preview failed'; exit 1; }
@@ -118,3 +123,13 @@ jobs:
           NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-postdeploy.txt" 2>&1
           NO_COLOR=1 npx --no-install tgcloud tasks >"$RUNNER_TEMP/crypto-tasks.txt" 2>&1
           echo "Mini App address: https://${EXPECTED_APP}.tgcloud.ai/"
+          # Verify the actual hosted HTML without sending the CLI token.
+          for attempt in 1 2 3 4; do
+            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-html.txt" && grep -Fq 'id="cloudPanel"' "$RUNNER_TEMP/crypto-html.txt"; then
+              echo 'Published CRYPTO CORE Mini App HTML verified.'
+              exit 0
+            fi
+            sleep 4
+          done
+          echo 'Cloud code deployed, but the hosted HTML has not been verified yet.' >&2
+          exit 1
