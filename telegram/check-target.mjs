@@ -13,9 +13,12 @@ function failure(stage,e){
 }
 let state;
 try {state=await getFiles(token);} catch(e){failure('Management API read',e);}
-if(!state||typeof state.canonical_modules!=='object'||state.canonical_modules===null||Array.isArray(state.canonical_modules))fail('Management API returned an unexpected snapshot format.');
-console.log(`Management API authorized for ${app}; remote module count: ${Object.keys(state.canonical_modules).length}.`);
-if(Object.values(state.canonical_modules).some(value=>typeof value!=='string'))fail('Snapshot contains modules without source; stop before replacement.');
+const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const shape=x=>x===null?'null':Array.isArray(x)?`array(${x.length})`:isObject(x)?`object(${Object.keys(x).length})`:typeof x;
+const fields=['revision','canonical_modules','modules','files','static','schedules','app_id','appId','bot','environment','ok','result','data','project','deploy','manifest','canonicalModules','code','source','version','status','success'];
+const knownFields=x=>isObject(x)?fields.filter(k=>Object.hasOwn(x,k)).map(k=>`${k}:${shape(x[k])}`).join(', '):'';
+console.log(`Management API authorized for ${app}; response ${shape(state)}; recognized fields [${knownFields(state)}].`);
+for (const k of ['result','data','project','deploy']) if(isObject(state?.[k])) console.log(`Nested ${k}: [${knownFields(state[k])}].`);
 const name='tasks/verifyCryptoBot';
 const source=`import {api} from 'sdk';
 export default async function(input){
@@ -29,5 +32,9 @@ try { execution=await runFunction(token,name,{[name]:source},{username:bot},{});
 const logs=Array.isArray(execution?.log)?execution.log:[];
 const has=(marker)=>logs.some(x=>x?.m===marker||x?.M===marker);
 if(execution?.result?.verified===false||has('CRYPTO_BOT_IDENTITY_MISMATCH'))fail('Bot username does not match the confirmed target.');
-if(execution?.result?.verified!==true&&!has('CRYPTO_BOT_IDENTITY_VERIFIED'))fail('Bot identity response was inconclusive; deployment blocked.');
+if(execution?.result?.verified!==true&&!has('CRYPTO_BOT_IDENTITY_VERIFIED'))fail(`Bot identity response inconclusive; result ${shape(execution)}; result field ${shape(execution?.result)}; log count ${logs.length}. Deployment blocked.`);
 console.log(`Bot identity verified: @${bot} (${app}).`);
+
+if(!isObject(state?.canonical_modules))fail('Management API returned an unexpected snapshot format; no replacement performed.');
+if(Object.values(state.canonical_modules).some(value=>typeof value!=='string'))fail('Snapshot contains modules without source; stop before replacement.');
+console.log(`Remote module count: ${Object.keys(state.canonical_modules).length}.`);
