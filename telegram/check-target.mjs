@@ -1,0 +1,33 @@
+// Read-only management API preflight. Use the same API client as pinned CLI 0.3.0.
+// Never log the token, arbitrary server messages, source files, or actual user data.
+import {getFiles, runFunction} from './node_modules/@tgcloud/cli/src/api/endpoints.js';
+const {EXPECTED_APP: app, EXPECTED_BOT: bot, TGCLOUD_TOKEN: token}=process.env;
+const fail=(s)=>{console.error(s);process.exit(1);};
+if (!/^app\d+$/.test(app||'') || !/^[A-Za-z0-9_]{5,32}$/.test(bot||'')) fail('Configured public target invalid.');
+if (!token || !/^app\d+:[A-Za-z0-9_-]+$/.test(token) || !token.startsWith(app+':')) fail('CLI token format or app ID invalid. Paste the complete CLI token without spaces.');
+function failure(stage,e){
+  const status=Number.isInteger(e?.status)&&e.status>=100&&e.status<=599?e.status:null;
+  const msg=String(e?.message||'');
+  const category=status===401||status===403?'access rejected':status===404?'app or endpoint not found':status===429?'rate limit':status&&status>=500?'server error':/fetch failed|network|ENOTFOUND|ECONN/i.test(msg)?'network unavailable':/invalid response|not JSON/i.test(msg)?'unexpected API response':'API/runtime error';
+  fail(`${stage}: ${category}${status?' (HTTP '+status+')':''}.`);
+}
+let state;
+try {state=await getFiles(token);} catch(e){failure('Management API read',e);}
+if(!state||typeof state.canonical_modules!=='object'||state.canonical_modules===null||Array.isArray(state.canonical_modules))fail('Management API returned an unexpected snapshot format.');
+console.log(`Management API authorized for ${app}; remote module count: ${Object.keys(state.canonical_modules).length}.`);
+if(Object.values(state.canonical_modules).some(value=>typeof value!=='string'))fail('Snapshot contains modules without source; stop before replacement.');
+const name='tasks/verifyCryptoBot';
+const source=`import {api} from 'sdk';
+export default async function(input){
+  const me=await api.getMe();
+  const verified=typeof me?.username==='string' && me.username.toLowerCase()===input.username.toLowerCase();
+  console.log(verified?'CRYPTO_BOT_IDENTITY_VERIFIED':'CRYPTO_BOT_IDENTITY_MISMATCH');
+  return {verified};
+}`;
+let execution;
+try { execution=await runFunction(token,name,{[name]:source},{username:bot},{}); } catch(e){failure('Read-only bot identity execution',e);}
+const logs=Array.isArray(execution?.log)?execution.log:[];
+const has=(marker)=>logs.some(x=>x?.m===marker||x?.M===marker);
+if(execution?.result?.verified===false||has('CRYPTO_BOT_IDENTITY_MISMATCH'))fail('Bot username does not match the confirmed target.');
+if(execution?.result?.verified!==true&&!has('CRYPTO_BOT_IDENTITY_VERIFIED'))fail('Bot identity response was inconclusive; deployment blocked.');
+console.log(`Bot identity verified: @${bot} (${app}).`);
