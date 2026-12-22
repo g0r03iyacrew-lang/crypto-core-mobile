@@ -88,13 +88,9 @@ jobs:
           [[ "$TGCLOUD_TOKEN" == "$EXPECTED_APP":?* ]] || { echo 'Token belongs to another app'; exit 1; }
           [[ "$EXPECTED_BOT" =~ ^[A-Za-z0-9_]{5,32}$ ]]
           umask 077
-          args=$(node -e 'process.stdout.write(JSON.stringify({username:process.env.EXPECTED_BOT}))')
-          # Keep server-returned output off the public Actions logs; the CLI may
-          # print partially masked credentials or filenames from the old project.
-          if ! NO_COLOR=1 npx --no-install tgcloud run tasks/verifyCryptoBot "$args" >"$RUNNER_TEMP/crypto-identity.txt" 2>&1 || ! grep -Fq 'verified:true' "$RUNNER_TEMP/crypto-identity.txt"; then
-            echo 'Bot identity check failed; verify CLI access and the target username.'; exit 1
-          fi
-          echo "Bot identity verified: @$EXPECTED_BOT ($EXPECTED_APP)"
+          # Check the management API and structured identity result separately.
+          # The helper uses only a read-only getFiles call and a minimal getMe task.
+          node check-target.mjs
           NO_COLOR=1 npx --no-install tgcloud fetch >"$RUNNER_TEMP/crypto-fetch.txt" 2>&1 || { echo 'Cloud snapshot fetch failed'; exit 1; }
           if grep -Eiq 'unresolved|server sent no source|no source from the server' "$RUNNER_TEMP/crypto-fetch.txt"; then
             echo 'Incomplete server snapshot; stop before any replacement.'; exit 1
