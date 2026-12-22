@@ -1,5 +1,5 @@
 import {fetch,cache} from 'sdk';
-import {OWNER_ID} from '../lib/owner.generated.js';
+import {OWNER_ID} from '../lib/owner_generated.js';
 import {get,save} from '../lib/db-state.js';
 import {profiles,active,applyObservation} from '../lib/state.js';
 import {market} from '../lib/public-market.js';
