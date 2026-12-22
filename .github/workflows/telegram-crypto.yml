@@ -1,16 +1,20 @@
 name: CRYPTO CORE Telegram migration
 on:
+  push:
+    branches: [main]
+    paths: ['telegram/preview-request.txt']
   workflow_dispatch:
     inputs:
       mode:
-        description: 'qa = local only; preview = check dedicated bot; deploy = publish dedicated bot'
+        description: 'qa = local only; preview = inspect selected bot; deploy = publish without deleting existing cloud files'
         type: choice
         options: [qa, preview, deploy]
         default: qa
       confirm_app_id:
-        description: 'For preview/deploy: the NEW dedicated CRYPTO CORE app ID (app123...)'
+        description: 'Confirmed repurpose target: app8681209681'
         required: false
         type: string
+        default: app8681209681
 permissions:
   contents: read
 concurrency:
@@ -22,6 +26,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -42,18 +48,22 @@ jobs:
           done
   telegram:
     needs: qa
-    if: inputs.mode != 'qa' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.mode == 'preview' || inputs.mode == 'deploy')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
         working-directory: telegram
     env:
-      EXPECTED_APP: ${{ vars.CRYPTO_TGCLOUD_APP_ID }}
-      EXPECTED_BOT: ${{ vars.CRYPTO_TG_BOT_USERNAME }}
-      CONFIRM_APP: ${{ inputs.confirm_app_id }}
+      # Public identifiers explicitly confirmed by the owner. Never put tokens here.
+      EXPECTED_APP: app8681209681
+      EXPECTED_BOT: AIStudentAliceBot
+      CONFIRM_APP: ${{ github.event_name == 'push' && 'app8681209681' || inputs.confirm_app_id }}
+      MODE: ${{ github.event_name == 'push' && 'preview' || inputs.mode }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -67,32 +77,48 @@ jobs:
           npm run build
           npm test
           npx --no-install tgcloud init --no-git
-      - name: Verify token target and inspect cloud changes
+      - name: Verify token target and inspect cloud changes (read only)
         env:
           TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_APP" =~ ^app[0-9]+$ ]]
-          [[ "$CONFIRM_APP" == "$EXPECTED_APP" ]]
-          [[ "$TGCLOUD_TOKEN" == "$EXPECTED_APP":* ]]
+          [[ "$CONFIRM_APP" == "$EXPECTED_APP" ]] || { echo 'Wrong confirmation app ID'; exit 1; }
+          [[ -n "$TGCLOUD_TOKEN" ]] || { echo 'Missing repository secret CRYPTO_TGCLOUD_TOKEN'; exit 1; }
+          [[ "$TGCLOUD_TOKEN" == "$EXPECTED_APP":?* ]] || { echo 'Token belongs to another app'; exit 1; }
           [[ "$EXPECTED_BOT" =~ ^[A-Za-z0-9_]{5,32}$ ]]
+          umask 077
           args=$(node -e 'process.stdout.write(JSON.stringify({username:process.env.EXPECTED_BOT}))')
-          npx --no-install tgcloud run tasks/verifyCryptoBot "$args"
-          npx --no-install tgcloud fetch
-          NO_COLOR=1 npx --no-install tgcloud status | tee "$RUNNER_TEMP/crypto-cloud-preview.txt"
-          if grep -Eq "Deleted locally \(still (in snapshot|deployed)\):|^  - " "$RUNNER_TEMP/crypto-cloud-preview.txt"; then
-            echo "Stop: unexpected remote modules, files or schedules would be removed." >&2
-            exit 1
+          # Keep server-returned output off the public Actions logs; the CLI may
+          # print partially masked credentials or filenames from the old project.
+          if ! NO_COLOR=1 npx --no-install tgcloud run tasks/verifyCryptoBot "$args" >"$RUNNER_TEMP/crypto-identity.txt" 2>&1 || ! grep -Fq 'verified:true' "$RUNNER_TEMP/crypto-identity.txt"; then
+            echo 'Bot identity check failed; verify CLI access and the target username.'; exit 1
           fi
-      - name: Deploy reviewed dedicated CRYPTO CORE project
-        if: inputs.mode == 'deploy'
+          echo "Bot identity verified: @$EXPECTED_BOT ($EXPECTED_APP)"
+          NO_COLOR=1 npx --no-install tgcloud fetch >"$RUNNER_TEMP/crypto-fetch.txt" 2>&1 || { echo 'Cloud snapshot fetch failed'; exit 1; }
+          if grep -Eiq 'unresolved|server sent no source|no source from the server' "$RUNNER_TEMP/crypto-fetch.txt"; then
+            echo 'Incomplete server snapshot; stop before any replacement.'; exit 1
+          fi
+          NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-cloud-preview.txt" 2>&1 || { echo 'Cloud status failed'; exit 1; }
+          if grep -Eq "Deleted locally \(still (in snapshot|deployed)\):|^  - " "$RUNNER_TEMP/crypto-cloud-preview.txt"; then
+            echo 'Existing cloud components would be removed. Replacement must be reviewed separately.'
+            if [[ "$MODE" == deploy ]]; then exit 1; fi
+          else
+            echo 'No cloud components flagged for deletion.'
+          fi
+          echo 'Preflight complete. No cloud code or database changes were made.'
+      - name: Deploy reviewed CRYPTO CORE project
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'
         env:
           TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
         run: |
           set -eu
-          npx --no-install tgcloud push
-          npx --no-install tgcloud migrate --dry-run
-          npx --no-install tgcloud migrate --safe
-          npx --no-install tgcloud status
-          npx --no-install tgcloud tasks
+          umask 077
+          NO_COLOR=1 npx --no-install tgcloud push >"$RUNNER_TEMP/crypto-push.txt" 2>&1 || { echo 'Cloud push failed'; exit 1; }
+          echo 'Cloud code push succeeded.'
+          NO_COLOR=1 npx --no-install tgcloud migrate --dry-run >"$RUNNER_TEMP/crypto-migrate-preview.txt" 2>&1 || { echo 'Database migration preview failed'; exit 1; }
+          NO_COLOR=1 npx --no-install tgcloud migrate --safe >"$RUNNER_TEMP/crypto-migrate.txt" 2>&1 || { echo 'Safe database migration failed'; exit 1; }
+          echo 'Safe database migration command completed; runtime checks still required.' 
+          NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-postdeploy.txt" 2>&1
+          NO_COLOR=1 npx --no-install tgcloud tasks >"$RUNNER_TEMP/crypto-tasks.txt" 2>&1
           echo "Mini App address: https://${EXPECTED_APP}.tgcloud.ai/"
