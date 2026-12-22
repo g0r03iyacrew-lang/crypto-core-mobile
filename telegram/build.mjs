@@ -1,4 +1,4 @@
-import {readFile,writeFile,mkdir,copyFile,rm,access} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,copyFile,rm,access,readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'..'),dist=path.join(dir,'dist');
@@ -17,5 +17,11 @@ await copyFile(path.join(dir,'cloud-ui.js'),path.join(dist,'cloud-ui.js'));
 // Copy exact existing pure engines into the SDK module space, with lexical ESM imports.
 const transforms=[['paper-v38.js','paper.js','Paper38',[]],['strategy-v411.js','strategy.js','Strategy40',[]],['portfolio-v40.js','portfolio.js','Portfolio40',[['Strategy40','strategy.js'],['Paper38','paper.js']]],['research-v411.js','research.js','Research41',[['Strategy40','strategy.js'],['Portfolio40','portfolio.js'],['Paper38','paper.js']]]];
 for(const [src,dest,name,deps] of transforms){let code=await readFile(path.join(root,src),'utf8');const token='globalThis.'+name+'=';if(!code.includes(token))throw Error('Engine shape changed: '+src);code=deps.map(([n,p])=>`import {${n}} from './${p}';`).join('\n')+'\n'+code.replace(token,'export const '+name+'=');await writeFile(path.join(dir,'tgcloud/lib',dest),code);}
-const raw=process.env.CRYPTO_TG_OWNER_ID||'0';if(!/^\d{1,15}$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Invalid owner ID');await writeFile(path.join(dir,'tgcloud/lib/owner.generated.js'),`export const OWNER_ID = ${Number(raw)};\n`);
+await rm(path.join(dir,'tgcloud/lib/owner.generated.js'),{force:true});
+const raw=process.env.CRYPTO_TG_OWNER_ID||'0';if(!/^\d{1,15}$/.test(raw)||!Number.isSafeInteger(Number(raw)))throw Error('Invalid owner ID');await writeFile(path.join(dir,'tgcloud/lib/owner_generated.js'),`export const OWNER_ID = ${Number(raw)};\n`);
+// The cloud validates module path segments more strictly than Node's local resolver.
+for(const entry of await readdir(path.join(dir,'tgcloud'),{recursive:true,withFileTypes:true})){
+ if(!entry.isFile()||!entry.name.endsWith('.js'))continue;
+ const moduleName=entry.name.slice(0,-3);if(!/^[A-Za-z0-9_-]+$/.test(moduleName))throw Error('Invalid cloud module filename: '+entry.name);
+}
 console.log('Cloud package built (owner access '+(Number(raw)>0?'configured':'locked')+').');
