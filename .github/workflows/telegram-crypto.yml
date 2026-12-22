@@ -115,7 +115,23 @@ jobs:
           umask 077
           # Recheck fresh state immediately before push. Never use --force.
           if [[ "$MODE" == first-deploy ]]; then node check-target.mjs; fi
-          NO_COLOR=1 npx --no-install tgcloud push >"$RUNNER_TEMP/crypto-push.txt" 2>&1 || { echo 'Cloud push failed'; exit 1; }
+          if ! NO_COLOR=1 npx --no-install tgcloud push >"$RUNNER_TEMP/crypto-push.txt" 2>&1; then
+            echo 'Cloud push failed. Sanitized diagnostic:'
+            # On the verified empty target there is no remote application source
+            # to print. Output only relevant diagnostic lines, with secrets removed.
+            node --input-type=module - <<'JS'
+          import {readFileSync} from 'node:fs';
+          const token=process.env.TGCLOUD_TOKEN||'';
+          const text=readFileSync(process.env.RUNNER_TEMP+'/crypto-push.txt','utf8');
+          const lines=text.split(/\r?\n/).map(x=>x.replace(/\x1b\[[0-9;]*m/g,''));
+          for (let line of lines.filter(x=>/error|failed|invalid|warn|forbidden|denied|cannot|✗|not allowed|limit|HTTP|too (big|large|many)/i.test(x)).slice(-8)) {
+            if(token)line=line.split(token).join('[redacted]');
+            line=line.replace(/app[0-9]+:[A-Za-z0-9_-]+/g,'[redacted]').replace(/Bearer\s+\S+/gi,'Bearer [redacted]').replace(/([?&](?:token|key|secret)=)[^&\s]+/gi,'$1[redacted]');
+            console.log(line.slice(0,240));
+          }
+          JS
+            exit 1
+          fi
           echo 'Cloud code push succeeded.'
           NO_COLOR=1 npx --no-install tgcloud migrate --dry-run >"$RUNNER_TEMP/crypto-migrate-preview.txt" 2>&1 || { echo 'Database migration preview failed'; exit 1; }
           NO_COLOR=1 npx --no-install tgcloud migrate --safe >"$RUNNER_TEMP/crypto-migrate.txt" 2>&1 || { echo 'Safe database migration failed'; exit 1; }
