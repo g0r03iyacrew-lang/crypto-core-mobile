@@ -1,7 +1,7 @@
 import {db,EndpointError} from 'sdk';
 import {eq,and} from 'sdk/db';
 import {portfolios} from '../schema.js';
-import {OWNER_ID} from './owner.generated.js';
+import {OWNER_ID} from './owner_generated.js';
 import {validate} from './state.js';
 export function owner(ctx){const id=ctx?.initData?.user?.id;if(!OWNER_ID||id!==OWNER_ID)throw new EndpointError('Доступ только владельцу CRYPTO CORE.');return id;}
 export async function get(id){const row=await db.select().from(portfolios).where(eq(portfolios.userId,id)).get();return row?{...row,state:validate(JSON.parse(row.payload))}:null;}
