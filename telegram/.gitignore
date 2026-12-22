@@ -2,3 +2,4 @@ node_modules/
 .tgcloud/
 dist/
 tgcloud/lib/owner.generated.js
+tgcloud/lib/owner_generated.js
