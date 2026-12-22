@@ -35,6 +35,12 @@ if(execution?.result?.verified===false||has('CRYPTO_BOT_IDENTITY_MISMATCH'))fail
 if(execution?.result?.verified!==true&&!has('CRYPTO_BOT_IDENTITY_VERIFIED'))fail(`Bot identity response inconclusive; result ${shape(execution)}; result field ${shape(execution?.result)}; log count ${logs.length}. Deployment blocked.`);
 console.log(`Bot identity verified: @${bot} (${app}).`);
 
-if(!isObject(state?.canonical_modules))fail('Management API returned an unexpected snapshot format; no replacement performed.');
-if(Object.values(state.canonical_modules).some(value=>typeof value!=='string'))fail('Snapshot contains modules without source; stop before replacement.');
-console.log(`Remote module count: ${Object.keys(state.canonical_modules).length}.`);
+const raw=state?.canonical_modules;
+// Telegram serializes an empty module map as [] on a fresh app.
+const modules=isObject(raw)?raw:Array.isArray(raw)&&raw.length===0?{}:null;
+if(!modules)fail('Management API returned an unexpected snapshot format; no replacement performed.');
+if(Object.values(modules).some(value=>typeof value!=='string'))fail('Snapshot contains modules without source; stop before replacement.');
+console.log(`Remote module count: ${Object.keys(modules).length}.`);
+const fresh=Number.isSafeInteger(state.revision)&&Object.keys(modules).length===0&&state.static===null&&isObject(state.schedules)&&Object.keys(state.schedules).length===0;
+console.log(`Fresh unpublished app: ${fresh?'yes':'no'}.`);
+if(process.env.MODE==='first-deploy'&&!fresh)fail('First deployment refused: remote code, static site, or schedules already exist, or snapshot is incomplete.');
