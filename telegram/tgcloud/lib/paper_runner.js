@@ -5,6 +5,7 @@ import {profiles,active,applyBatchObservation} from './state.js';
 import {market} from './public-market.js';
 import {collect} from './history.js';
 import {Paper38 as P} from './paper.js';
+import {captureForward,policyKey} from './evidence_store.js';
 import {WARM_BUDGET,LIVE_COUNT,anchorAt,needsReport,needsObservation,warmKey,describeHistory} from './training_schedule.js';
 export async function currentRow(){const id=await effectiveOwner();if(!id)return null;return await get(id);}
 export async function warm(){
@@ -27,7 +28,7 @@ export async function observe(){
  s.status.history??={};const failures=[];
  // Load all due timeframes in one invocation. Unfinished training never delays
  // open-position checks with bulk requests; warming is handled on its own task.
- let time=null;
+ let time=null,forward=null;
  try{time=await api.time();}catch(e){failures.push('Время: '+String(e.message).slice(0,100));}
  if(time){
    const due=profiles.filter(p=>needsObservation(s,p,anchorAt(p,time)));
@@ -43,11 +44,15 @@ export async function observe(){
  }
  // Never use an old book for entries. Re-read the clock after all history calls.
  try{
+  let priority={};try{priority=await cache.get(policyKey(row.userId,m))||{};}catch{}
   let clock=null;try{clock=await api.time();}catch{}
   const book=await api.depth(),now=Date.now();if(!P.fresh(book,m.source,m.symbol,now))throw Error('Стакан устарел или повреждён');
-  const candidate=JSON.parse(JSON.stringify(s));applyBatchObservation(candidate,histories,clock,book,now);s=candidate;s.status.lastBook=book.received;
+  const candidate=JSON.parse(JSON.stringify(s));applyBatchObservation(candidate,histories,clock,book,now,priority);s=candidate;s.status.lastBook=book.received;
+  forward={clock,book,now};
   if(!clock)failures.push('Нет времени биржи; новые входы запрещены');
  }catch(e){failures.push('Рынок: '+String(e.message).slice(0,130));}
  s.status.problem=failures.join(' · ').slice(0,300);
- return{status:await save(row,s)?'observed':'revision_changed',profiles:Object.keys(histories),lastBook:s.status.lastBook,problem:s.status.problem};
+ const saved=await save(row,s);
+ if(saved&&forward)try{await captureForward(row.userId,s,histories,forward.clock,forward.book,forward.now);}catch{}
+ return{status:saved?'observed':'revision_changed',profiles:Object.keys(histories),lastBook:s.status.lastBook,problem:s.status.problem};
 }
