@@ -1,0 +1,3 @@
+UPDATE app8681209681 AIStudentAliceBot
+4.2.1 market transport; keep DB and owner access, check actual public market API before release.
+2026-12-23
