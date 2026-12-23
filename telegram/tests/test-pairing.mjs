@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createHash,randomBytes} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {sha256Ascii,matchesCode,bindOwnerOf,effectiveOwnerOf,OWNER_KEY} from '../tgcloud/lib/pairing_core.js';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++;},ok=a=>{assert.ok(a);n++;};
+for(const s of ['', 'abc','a'.repeat(65),'a'.repeat(1024),...Array.from({length:16},()=>randomBytes(16).toString('hex'))])eq(sha256Ascii(s),createHash('sha256').update(s).digest('hex'));
+const code='0123456789abcdef0123456789abcdef',hash=sha256Ascii(code),now=10000,expires=20000;
+for(const x of [code,code.toUpperCase(),' '+code+' '])ok(matchesCode(x,hash,expires,now));
+for(const x of [null,'','f'.repeat(32),code+'a','💵'.repeat(32)])eq(matchesCode(x,hash,expires,now),false);
+eq(matchesCode(code,hash,expires,expires),false);eq(matchesCode(code,'not hash',expires,now),false);
+const makeStore=()=>{const m=new Map();return{get:async k=>m.get(k)??null,add:async(k,v)=>{if(m.has(k))return false;m.set(k,v);return true;},m};};
+let s=makeStore();const opt={fixed:0,uid:42,code,hash,expires,now};eq(await effectiveOwnerOf(s,0),0);eq(await bindOwnerOf(s,{...opt,uid:0}),'bad_session');eq(await bindOwnerOf(s,{...opt,code:'f'.repeat(32)}),'invalid');eq(await bindOwnerOf(s,{...opt,now:expires}),'expired');eq(s.m.size,0);
+const races=await Promise.all([bindOwnerOf(s,opt),bindOwnerOf(s,{...opt,uid:99})]);eq(races.filter(x=>x==='linked').length,1);eq(races.filter(x=>x==='occupied').length,1);const id=await effectiveOwnerOf(s,0);ok([42,99].includes(id));eq(await bindOwnerOf(s,{...opt,uid:id}),'already');eq(await bindOwnerOf(s,{...opt,uid:id===42?99:42}),'occupied');eq(s.m.size,1);ok(!JSON.stringify(s.m.get(OWNER_KEY)).includes(code));
+await assert.rejects(()=>effectiveOwnerOf(s,id===42?99:42));n++;s=makeStore();eq(await effectiveOwnerOf(s,73),73);eq(await bindOwnerOf(s,{...opt,fixed:73}),'occupied');eq(s.m.size,0);
+const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),js=await readFile(new URL('../dist/cloud-ui.js',import.meta.url),'utf8');ok(html.includes('4.2.2'));ok(html.includes('id="cloudPairPanel"'));ok(html.includes('id="cloudPairCode" type="password"'));ok(js.includes("rpc('cryptoPair'"));ok(!html.includes('PAIR_HASH'));ok(!js.includes('PAIR_HASH'));
+console.log(`PASS ${n} checks: one-time binding, SHA-256 reference, expiry, concurrent claim, access preservation, pairing UI.`);
