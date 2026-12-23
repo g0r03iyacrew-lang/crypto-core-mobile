@@ -1,4 +1,4 @@
-name: CRYPTO CORE Telegram news and market update
+name: CRYPTO CORE Telegram fast training update
 on:
   push:
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: telegram/package-lock.json
-      - name: Build and verify 4.2.3 with the owner setting
+      - name: Build and verify 4.2.4 with the owner setting
         env:
           CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
         run: |
@@ -48,6 +48,7 @@ jobs:
           node check-target.mjs
           node check-market-update.mjs
           node check-news-update.mjs
+          node check-training-update.mjs
           NO_COLOR=1 npx --no-install tgcloud fetch >"$RUNNER_TEMP/crypto-update-fetch.txt" 2>&1
           if grep -Eiq 'unresolved|server sent no source' "$RUNNER_TEMP/crypto-update-fetch.txt"; then echo 'Incomplete snapshot'; exit 1; fi
           NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-update-status.txt" 2>&1
@@ -77,14 +78,16 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3 4; do
-            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '4.2.3' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
+            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '4.2.4' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
             sleep 4
           done
           grep -Fq 'market-rpc.js' "$RUNNER_TEMP/crypto-market-index.html"
           grep -Fq 'cloudPairPanel' "$RUNNER_TEMP/crypto-market-index.html"
           grep -Fq 'serverNews' "$RUNNER_TEMP/crypto-market-index.html"
+          grep -Fq 'cloudTrainingProgress' "$RUNNER_TEMP/crypto-market-index.html"
           curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/market-v411.js" -o "$RUNNER_TEMP/crypto-market-adapter.js"
           grep -Fq 'fetcher=globalThis.CryptoMarketRPC.fetch' "$RUNNER_TEMP/crypto-market-adapter.js"
           echo 'Hosted Telegram-specific market adapter verified.'
           node check-market-update.mjs
           node check-news-update.mjs
+          node check-training-update.mjs
