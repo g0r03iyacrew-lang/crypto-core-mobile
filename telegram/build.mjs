@@ -4,18 +4,31 @@ import {fileURLToPath} from 'node:url';
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'..'),dist=path.join(dir,'dist');
 await rm(dist,{recursive:true,force:true});await mkdir(dist,{recursive:true});
 const base=await readFile(path.join(root,'index.html'),'utf8');
-let html=base.replace('script-src \'self\';',"script-src 'self' https://telegram.org;").replace(/connect-src [^;]+;/,"connect-src 'self';").replace('CRYPTO CORE 4.1.1 · Live Learning Lab','CRYPTO CORE 4.2.2 · Telegram Cloud').replace('4.1.1</','4.2.2</').replace('LIVE LEARNING LAB','TELEGRAM CLOUD · PAPER');
+let html=base.replace('script-src \'self\';',"script-src 'self' https://telegram.org;").replace(/connect-src [^;]+;/,"connect-src 'self';").replace('CRYPTO CORE 4.1.1 · Live Learning Lab','CRYPTO CORE 4.2.3 · Telegram Cloud').replace('4.1.1</','4.2.3</').replace('LIVE LEARNING LAB','TELEGRAM CLOUD · PAPER');
 html=html.replace('<script defer src="engine-v36.js"></script>','<script defer src="https://telegram.org/js/telegram-web-app.js"></script><script defer src="market-rpc.js"></script><script defer src="engine-v36.js"></script>');
-html=html.replace('</head>','<script defer src="cloud-ui.js"></script></head>');
+html=html.replace('</head>','<script defer src="cloud-ui.js"></script><script defer src="news-ui.js"></script></head>');
 const needle='<section id="lab" class="page" hidden>';
 if(!html.includes(needle))throw Error('Lab section not found');
 const controls=`<div class="panel" id="cloudPanel"><div class="section"><h2>Серверное обучение</h2><span class="meta" id="cloudState">Не подключено</span></div><p class="hint">Отдельный PAPER-счёт на Telegram. Закрытое приложение не останавливает задачи сервера; пропущенные снимки не восстанавливаются. Только Spot long, без реальных ордеров.</p><p id="cloudInfo" role="status" class="hint">Откройте через своего бота.</p><div id="cloudPairPanel" hidden class="pf-card"><h3>Привязка владельца</h3><p class="hint">Вставьте одноразовый код. Он не сохраняется в приложении. Выбранная пара используется для нового серверного PAPER-эксперимента.</p><label for="cloudPairCode" class="hint">Одноразовый код</label><input id="cloudPairCode" type="password" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="32 символа" style="width:100%;margin:8px 0 12px"><div class="pf-buttons"><button id="cloudPairStart" class="primary">Привязать и запустить обучение</button><button id="cloudPairOnly">Только привязать для переноса</button></div><p class="hint">Новый счёт не удаляет локальные данные. Остановите локальный автопилот, чтобы не вести одинаковые эксперименты параллельно.</p></div><p id="cloudHealth" class="hint" role="status"></p><div id="cloudStats"></div><div class="pf-buttons"><button id="cloudHealthButton">Проверить API сервера</button><button id="cloudRead">Обновить сервер</button><button id="cloudCreate" disabled>Создать серверный счёт</button><button id="cloudImport" disabled>Перенести портфель 4.x</button><button id="cloudStart" disabled>Запустить обучение</button><button id="cloudStrict" disabled>Запустить строгий</button><button id="cloudPause" disabled>Пауза обоих</button><button id="cloudExport" disabled>Экспорт сервера</button></div><p class="hint">Старые локальные счета ниже независимы. Не запускайте одновременно один и тот же эксперимент локально и в облаке.</p></div>`;
 html=html.replace(needle,needle+controls);
+// Keep historical manually annotated records accessible, but default to server-fed news.
+const newsStart='<div class="panel"><div class="section"><h2>Новостные события</h2>';
+const newsEnd='<div id="labEvents"></div></div>';
+const start=html.indexOf(newsStart),end=html.indexOf(newsEnd,start);
+if(start<0||end<0)throw Error('News panel not found');
+const previous=html.slice(start,end+newsEnd.length)
+ .replace('<div class="panel"><div class="section"><h2>Новостные события</h2><span class="meta">Ручная разметка</span></div>','<details class="panel"><summary>Архив ручной разметки</summary>')
+ .replace('Автоматический индекс Трампа ещё не подключён.','Ручные оценки не используются серверной лентой.')
+ .replace(/<\/div>$/,'</details>');
+const news=`<div class="panel" id="serverNews"><div class="section"><h2>Новости рынка</h2><span class="meta" id="newsStatus">Ожидает подключения</span></div><p class="hint">Сервер опрашивает по два источника каждые 5 минут. Заголовки и ссылки — от издателей; классификация по темам — CRYPTO CORE.</p><div class="pf-card" style="margin-top:12px"><div class="section"><h3>Политика США / Трамп</h3><span class="meta">24 ч</span></div><p id="newsPolitics" style="font-size:1.55rem;font-weight:700">—</p><p class="hint">Новые релевантные публикации Белого дома и Federal Register, замеченные после первой загрузки. Это счётчик активности, не оценка роста или падения.</p><p id="newsMeasured" class="hint">Измеренные реакции BTC/USDT: —</p></div><div class="pf-buttons"><button id="newsRead">Обновить ленту</button></div><p class="hint" id="newsInfo" role="status">Данные появятся после серверного опроса.</p><details><summary id="newsSourceSummary">Состояние источников</summary><div id="newsSources"></div></details><div id="newsItems"></div><p class="hint">Реакция — изменение BTC/USDT Bybit Global по закрытым минутным свечам через 15 и 60 минут после первого наблюдения. Это не доказательство причинности и не прогноз. Старые новости не симулируются задним числом.</p></div>`;
+html=html.slice(0,start)+news+previous+html.slice(end+newsEnd.length);
+
 await writeFile(path.join(dist,'index.html'),html);
 for(const src of [...base.matchAll(/(?:src|href)="([^"#]+\.(?:js|css|webmanifest|png))"/g)].map(m=>m[1])){if(src.includes('://'))continue;try{await copyFile(path.join(root,src),path.join(dist,src));}catch(e){if(src!=='icon.png')throw e;}}
 for(const f of ['sw.js','worker-v37.js'])await copyFile(path.join(root,f),path.join(dist,f));
 await copyFile(path.join(dir,'cloud-ui.js'),path.join(dist,'cloud-ui.js'));
 await copyFile(path.join(dir,'market-rpc.js'),path.join(dist,'market-rpc.js'));
+await copyFile(path.join(dir,'news-ui.js'),path.join(dist,'news-ui.js'));
 // Rewrite only the generated Telegram build; the GitHub Pages app is unchanged.
 let transport=await readFile(path.join(root,'market-v411.js'),'utf8');
 if(!transport.includes('fetcher=globalThis.fetch'))throw Error('Market transport signature changed');
