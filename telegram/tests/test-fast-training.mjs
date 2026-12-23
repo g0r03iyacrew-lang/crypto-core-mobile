@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {collect} from '../tgcloud/lib/history.js';
+import {market} from '../tgcloud/lib/public-market.js';
+import {Strategy40 as S} from '../tgcloud/lib/strategy.js';
+import {Portfolio40 as A} from '../tgcloud/lib/portfolio.js';
+import {Research41 as R} from '../tgcloud/lib/research.js';
+import {fresh,control,applyBatchObservation,overview} from '../tgcloud/lib/state.js';
+import {WARM_BUDGET,LIVE_COUNT,anchorAt,needsReport,needsObservation,delayForObservation} from '../tgcloud/lib/training_schedule.js';
+let n=0;const eq=(a,b)=>{assert.deepEqual(a,b);n++;},ok=a=>{assert.ok(a);n++;};
+const m={source:'global',symbol:'BTCUSDT'},p=S.byId('scalp'),anchor=Math.floor(Date.UTC(2026,11,23,10,0)/p.step)*p.step,now=anchor+10000;
+function rows(p,a,b){return Array.from({length:(b-a)/p.step},(_,i)=>{const t=a+i*p.step,v=100+Math.sin(t/p.step/37)*2+Math.cos(t/p.step/113)*1.5;return[t,v,v+.25,v-.25,v,1+Math.abs(Math.sin(t/p.step/15))*5];});}
+const data=new Map(),cache={getMany:async keys=>keys.map(k=>data.get(k)??null),set:async(k,v)=>{ok(v.length===300);data.set(k,v);}};
+const requests=[],fake={candles:async(p,a,b)=>{const count=(b-a)/p.step;ok(count<=900);ok(b<=anchor);requests.push(count);return rows(p,a,b);}};
+let result=await collect(fake,cache,m,p,anchor,6,{batch:3,parallel:2,stableOnly:true});eq(result.requests,6);eq(result.stableReady,5400);ok(!result.history);let ticks=1;while(result.stableReady!==result.stableCount&&ticks<12){result=await collect(fake,cache,m,p,anchor,6,{batch:3,parallel:2,stableOnly:true});ticks++;}
+ok(ticks<=9);ok(result.stableReady>=p.count-600);ok(requests.some(n=>n===900));const full=await collect(fake,cache,m,p,anchor,2,{fetchStable:false,batch:3});eq(full.ready,p.count);eq(full.history.rows.length,p.count);eq(full.history.rows[0][0],anchor-p.count*p.step);eq(full.history.rows.at(-1)[0],anchor-p.step);
+const live=await collect(fake,cache,m,{...p,count:LIVE_COUNT},anchor,4,{batch:3});eq(live.ready,LIVE_COUNT);eq(live.history.rows,full.history.rows.slice(-LIVE_COUNT));
+const initial=fresh(m,now-1000000);control(initial,'startResearch',now-600000);ok(needsReport(initial,p,anchor));ok(needsObservation(initial,p,anchor));
+const h={...live.history,live:true},ctx={...m,clock:now};
+eq(A.historyOK(h,p,now,now),false);eq(A.historyOK(h,p,now,now,true),true);eq(R.accept(initial.portfolio.training,p,h,ctx,now),false);
+const corrupted={...h,rows:h.rows.map((r,i)=>i===1?[r[0]-p.step,...r.slice(1)]:r)};eq(A.historyOK(corrupted,p,now,now,true),false);
+const book={...m,received:now,ts:now,latency:100,bid:full.history.rows.at(-1)[4]*.9999,ask:full.history.rows.at(-1)[4],bids:[[full.history.rows.at(-1)[4]*.9999,100],[full.history.rows.at(-1)[4]*.999,100]],asks:[[full.history.rows.at(-1)[4],100],[full.history.rows.at(-1)[4]*1.001,100]]};
+let a=structuredClone(initial);applyBatchObservation(a,{scalp:full.history},now,book,now);ok(a.portfolio.training.lanes.scalp.report);eq(needsReport(a,p,anchor),false);ok(overview(a).research.lanes[0].ranking.length===6);
+const l=a.portfolio.training.lanes.scalp;eq(R.choose(l,p,full.history),R.choose(l,p,h));for(const rule of p.rules)eq(S.signal(full.history.rows,p,rule.id),S.signal(h.rows,p,rule.id));
+const next=anchor+p.step,t=next+10000,h2={anchor:next,rows:rows(p,next-p.count*p.step,next)},h2live={anchor:next,rows:h2.rows.slice(-LIVE_COUNT),live:true};const b2={...book,received:t,ts:t};let x=structuredClone(a),y=structuredClone(a);applyBatchObservation(x,{scalp:h2},t,b2,t);applyBatchObservation(y,{scalp:h2live},t,b2,t);eq(x.portfolio,y.portfolio);eq(needsObservation(a,p,next),true);
+const before=structuredClone(initial),after=structuredClone(initial);applyBatchObservation(after,{scalp:h},now,book,now);eq(after.portfolio.training.lanes.scalp.report,null);eq(after.portfolio.training.lanes.scalp.paper.wallets.manual.position,null);eq(before.portfolio.lanes,after.portfolio.lanes);
+eq(Object.values(WARM_BUDGET).reduce((a,b)=>a+b,0),13);eq(delayForObservation(anchor+1000),7);eq(delayForObservation(anchor+11000),0);eq(anchorAt(p,anchor+1000),anchor-p.step);eq(anchorAt(p,anchor+8000),anchor);
+const api=market(m,async(u)=>{const q=new URL(u);eq(q.searchParams.get('limit'),'900');return{ok:true,json:async()=>({retCode:0,result:{symbol:m.symbol,list:rows(p,anchor-900*p.step,anchor).reverse()}})};},()=>now);eq((await api.candles(p,anchor-900*p.step,anchor)).length,900);await assert.rejects(()=>api.candles(p,anchor-901*p.step,anchor));n++;
+const html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),js=await readFile(new URL('../dist/cloud-ui.js',import.meta.url),'utf8');ok(html.includes('4.2.4'));ok(html.includes('cloudTrainingProgress'));ok(js.includes('Ускоренное обучение'));ok(js.includes('исторические испытания'));
+console.log('PASS '+n+' checks: 900-bar grouped history, legacy cache reuse, bounded warming, 1500-bar exact signal equivalence, unchanged training gate, aligned minute schedule and progress UI.');
