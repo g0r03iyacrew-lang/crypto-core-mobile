@@ -1,12 +1,12 @@
 import {fetch,cache} from 'sdk';
-import {OWNER_ID} from '../lib/owner_generated.js';
+import {effectiveOwner} from '../lib/owner_link.js';
 import {get,save} from '../lib/db-state.js';
 import {profiles,active,applyObservation} from '../lib/state.js';
 import {market} from '../lib/public-market.js';
 import {collect} from '../lib/history.js';
 import {Paper38 as P} from '../lib/paper.js';
 export default async function(){
- if(!OWNER_ID)return{status:'locked'};const row=await get(OWNER_ID);if(!row||!active(row.state))return{status:'idle'};let s=row.state;const m=s.portfolio.market,profile=profiles[s.cursor];s.cursor=(s.cursor+1)%profiles.length;s.status.lastAttempt=Date.now();let h=null;
+ const ownerId=await effectiveOwner();if(!ownerId)return{status:'locked'};const row=await get(ownerId);if(!row||!active(row.state))return{status:'idle'};let s=row.state;const m=s.portfolio.market,profile=profiles[s.cursor];s.cursor=(s.cursor+1)%profiles.length;s.status.lastAttempt=Date.now();let h=null;
  const api=market(m,fetch);
  try{
    if(s.portfolio.enabled||s.portfolio.training.enabled){const time=await api.time(),anchor=Math.floor((time-5000)/profile.step)*profile.step;try{const result=await collect(api,cache,m,profile,anchor);h=result.history;s.status.history[profile.id]={ready:result.ready,count:result.count};s.status.problem=h?'':'Загрузка исторических свечей';}catch(e){s.status.problem='История: '+String(e.message).slice(0,160);}}
