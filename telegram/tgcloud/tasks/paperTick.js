@@ -16,7 +16,7 @@ export default async function(){
  if(delay>0){try{await tasks.enqueue('paperObserve',{}, {delay});deferred=true;}catch{}}
  if(prepare){try{await tasks.enqueue('historyWarm',{}, {delay:1});queuedWarm=true;}catch{}}
  // If the scheduler refuses a task, preserve monitoring rather than fake a result.
- if(row.state.portfolio.training.enabled){try{await tasks.enqueue('deepResearch',{}, {delay:15});}catch{}}
+ if(row.state.portfolio.training.enabled){try{await tasks.enqueue('deepResearch',{}, {delay:15});}catch{}try{await tasks.enqueue('forecastTick',{}, {delay:Math.max(1,Math.ceil((22000-now%60000)/1000))});}catch{}}
  const observed=deferred?{status:'queued'}:await observe();
  if(prepare&&!queuedWarm){try{await warm();}catch{}}
  return{status:observed.status,warm:queuedWarm,delay:deferred?delay:0};
