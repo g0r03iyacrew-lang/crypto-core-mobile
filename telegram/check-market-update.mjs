@@ -17,7 +17,13 @@ const local={};async function walk(dir,prefix=''){for(const e of await readdir(d
 if(Object.keys(remote).some(k=>!Object.hasOwn(local,k)))fail('Unexpected remote module would be removed.');
 const name='endpoints/cryptoMarket',sources=process.env.CHECK_PUBLISHED==='1'?remote:local;
 if(!sources[name])fail('Market gateway module is missing.');
-const uid=Number(secretOwner)||1;
+// Verify actual KV access and SHA implementation without claiming a test owner.
+const qaName='tasks/cryptoOwnerSmoke';let linked;
+try {const qa=await runFunction(token,qaName,{...sources,[qaName]:`import {effectiveOwner} from '../lib/owner_link.js';import {sha256Ascii} from '../lib/pairing_core.js';export default async function(){return {id:await effectiveOwner(),shaOK:sha256Ascii('abc')==='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'};}`},{},{});linked=qa?.result;}catch{fail('Owner linking runtime or persistent KV verification failed.');}
+if(!linked||linked.shaOK!==true||!Number.isSafeInteger(linked.id)||linked.id<0||Number(secretOwner)>0&&linked.id!==Number(secretOwner))fail('Owner verification failed.');
+if(!sources['endpoints/cryptoPair'])fail('Owner pairing endpoint is missing.');
+console.log('Owner binding runtime verified without taking ownership; '+(linked.id?'owner configured.':'waiting for single-use code.'));
+const uid=linked.id||1;
 async function call(input,label){try{const result=await runFunction(token,name,sources,input,{initData:{user:{id:uid}}});const r=result?.result;if(!r||r.status!==200||!r.body)fail(label+': no successful exchange response.');return r.body;}catch(e){const status=Number.isInteger(e?.status)&&e.status>=100&&e.status<=599?` HTTP ${e.status}`:'';fail(label+': runtime error'+status+'.');}}
 const now=Date.now(),end=String(Math.floor(now/300000)*300000-1);
 for(const source of ['global','eu','binance']){
