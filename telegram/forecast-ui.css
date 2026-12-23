@@ -1,0 +1,10 @@
+#serverForecast .section{flex-wrap:wrap;gap:6px}
+#serverForecast{border-color:#32665e;background:linear-gradient(150deg,#142c2b,#191f2a 56%)}
+#serverForecastHorizon{display:block;width:100%;margin:12px 0}
+#serverForecastResult .headline{font-size:1.2rem;line-height:1.3}
+.sf-prob{margin:8px 0;font-size:13px}
+.sf-track{height:6px;background:#293b4b;border-radius:8px;overflow:hidden;margin-top:3px}
+.sf-track>div{height:100%;border-radius:8px}
+.sf-audit{margin:8px 0}
+.sf-audit summary{font-weight:600;cursor:pointer}
+.sf-audit p{margin:6px 0}
