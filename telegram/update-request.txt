@@ -1,2 +1,2 @@
 UPDATE app8681209681 AIStudentAliceBot
-4.2.4 bounded accelerated history warm-up, delayed close-aligned observation, full training criteria, exact live-window equivalence; preserve DB and news.
+4.3.0 DEEP LEARNING LAB — walk-forward, live paper evidence and validated priority
