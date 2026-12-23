@@ -1,0 +1,34 @@
+name: CRYPTO CORE Telegram post-publication QA
+on:
+  push:
+    branches: [main]
+    paths: ['telegram/postdeploy-request.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: crypto-core-telegram
+  cancel-in-progress: false
+jobs:
+  postdeploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: telegram
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: telegram/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify published app and configure the confirmed bot menu
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
+          CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
+        run: node postdeploy.mjs
