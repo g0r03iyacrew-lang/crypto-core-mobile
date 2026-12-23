@@ -1,4 +1,4 @@
-name: CRYPTO CORE Telegram market transport update
+name: CRYPTO CORE Telegram market and owner update
 on:
   push:
     branches: [main]
@@ -29,7 +29,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: telegram/package-lock.json
-      - name: Build and verify 4.2.1 with the owner setting
+      - name: Build and verify 4.2.2 with the owner setting
         env:
           CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
         run: |
@@ -76,10 +76,11 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3 4; do
-            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '4.2.1' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
+            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '4.2.2' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
             sleep 4
           done
           grep -Fq 'market-rpc.js' "$RUNNER_TEMP/crypto-market-index.html"
+          grep -Fq 'cloudPairPanel' "$RUNNER_TEMP/crypto-market-index.html"
           curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/market-v411.js" -o "$RUNNER_TEMP/crypto-market-adapter.js"
           grep -Fq 'fetcher=globalThis.CryptoMarketRPC.fetch' "$RUNNER_TEMP/crypto-market-adapter.js"
           echo 'Hosted Telegram-specific market adapter verified.'
