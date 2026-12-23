@@ -16,8 +16,8 @@ export function migrate(raw,now=Date.now()){
  delete p.previousScalpReport;delete p.exported;delete p.exportedAt;p.training??=R.create(now);A.bind(p.training,p.market);p.enabled=false;p.training.enabled=false;return envelope(p);
 }
 export function control(s,action,now=Date.now()){validate(s);const p=s.portfolio;switch(action){case 'startResearch':A.start(p.training,p.market,now);break;case 'startStrict':A.start(p,p.market,now);break;case 'pause':A.stop(p);A.stop(p.training);break;default:throw Error('Неизвестная команда');}return validate(s);}
-export function applyBatchObservation(s,histories,clock,book,now){
- validate(s);const p=s.portfolio,r=p.training,c={...p.market,clock,book,histories};
+export function applyBatchObservation(s,histories,clock,book,now,priority={}){
+ validate(s);const p=s.portfolio,r=p.training,c={...p.market,clock,book,histories,priority};
  for(const profile of profiles){const h=histories[profile.id];if(h&&!h.live){if(p.enabled)A.accept(p,profile,h,c,now);if(r.enabled)R.accept(r,profile,h,c,now);}}
  // One tick per portfolio, not per horizon: exits and liquidity limits retain priority.
  A.tick(p,c,now);R.tick(r,c,now);return validate(s);
