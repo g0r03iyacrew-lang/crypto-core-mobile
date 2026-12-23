@@ -4,13 +4,21 @@ import {fileURLToPath} from 'node:url';
 const dir=path.dirname(fileURLToPath(import.meta.url)),root=path.resolve(dir,'..'),dist=path.join(dir,'dist');
 await rm(dist,{recursive:true,force:true});await mkdir(dist,{recursive:true});
 const base=await readFile(path.join(root,'index.html'),'utf8');
-let html=base.replace('script-src \'self\';',"script-src 'self' https://telegram.org;").replace(/connect-src [^;]+;/,"connect-src 'self';").replace('CRYPTO CORE 4.1.1 · Live Learning Lab','CRYPTO CORE 4.3.0 · Telegram Cloud').replace('4.1.1</','4.3.0</').replace('LIVE LEARNING LAB','TELEGRAM CLOUD · PAPER');
+let html=base.replace('script-src \'self\';',"script-src 'self' https://telegram.org;").replace(/connect-src [^;]+;/,"connect-src 'self';").replace('CRYPTO CORE 4.1.1 · Live Learning Lab','CRYPTO CORE 4.4.0 · Telegram Cloud').replace('4.1.1</','4.4.0</').replace('LIVE LEARNING LAB','TELEGRAM CLOUD · PAPER');
 html=html.replace('<script defer src="engine-v36.js"></script>','<script defer src="https://telegram.org/js/telegram-web-app.js"></script><script defer src="market-rpc.js"></script><script defer src="engine-v36.js"></script>');
-html=html.replace('</head>','<script defer src="cloud-ui.js"></script><script defer src="news-ui.js"></script></head>');
+html=html.replace('</head>','<script defer src="cloud-ui.js"></script><script defer src="news-ui.js"></script><script defer src="forecast-ui.js"></script><link rel="stylesheet" href="forecast-ui.css"></head>');
 const needle='<section id="lab" class="page" hidden>';
 if(!html.includes(needle))throw Error('Lab section not found');
 const controls=`<div class="panel" id="cloudPanel"><div class="section"><h2>Серверное обучение</h2><span class="meta" id="cloudState">Не подключено</span></div><p class="hint">Отдельный PAPER-счёт на Telegram. Ускоренная загрузка истории в фоне, проверка всех горизонтов каждую минуту. Пропущенные рыночные снимки не восстанавливаются. Только Spot long, без реальных ордеров.</p><p id="cloudInfo" role="status" class="hint">Откройте через своего бота.</p><div id="cloudPairPanel" hidden class="pf-card"><h3>Привязка владельца</h3><p class="hint">Вставьте одноразовый код. Он не сохраняется в приложении. Выбранная пара используется для нового серверного PAPER-эксперимента.</p><label for="cloudPairCode" class="hint">Одноразовый код</label><input id="cloudPairCode" type="password" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="32 символа" style="width:100%;margin:8px 0 12px"><div class="pf-buttons"><button id="cloudPairStart" class="primary">Привязать и запустить обучение</button><button id="cloudPairOnly">Только привязать для переноса</button></div><p class="hint">Новый счёт не удаляет локальные данные. Остановите локальный автопилот, чтобы не вести одинаковые эксперименты параллельно.</p></div><p id="cloudHealth" class="hint" role="status"></p><div id="cloudTrainingProgress" role="status"></div><div id="cloudEvidence"></div><div id="cloudStats"></div><div class="pf-buttons"><button id="cloudHealthButton">Проверить API сервера</button><button id="cloudRead">Обновить сервер</button><button id="cloudCreate" disabled>Создать серверный счёт</button><button id="cloudImport" disabled>Перенести портфель 4.x</button><button id="cloudStart" disabled>Запустить обучение</button><button id="cloudStrict" disabled>Запустить строгий</button><button id="cloudPause" disabled>Пауза обоих</button><button id="cloudExport" disabled>Экспорт сервера</button></div><p class="hint">Старые локальные счета ниже независимы. Не запускайте одновременно один и тот же эксперимент локально и в облаке.</p></div>`;
 html=html.replace(needle,needle+controls);
+const forecastPanel=`<div class="panel forecast" id="serverForecast"><div class="section"><h2>Прогноз сервера</h2><span class="meta" id="serverForecastMeta">Подключение</span></div><p class="hint" id="serverForecastPair">—</p><label for="serverForecastHorizon" class="hint">Горизонт</label><select id="serverForecastHorizon"></select><div id="serverForecastResult" role="status"></div><div class="flex between wrap"><button id="serverForecastRead" class="primary">Обновить прогноз</button><button class="ghost" data-nav="validation">Проверка точности →</button></div></div>`;
+const forecastAnchor='<div class="panel forecast"><div class="section"><h2>Прогноз движения</h2>';
+if(!html.includes(forecastAnchor))throw Error('Forecast panel not found');
+html=html.replace(forecastAnchor,forecastPanel+forecastAnchor.replace('Прогноз движения','Прогноз на устройстве'));
+const validationAnchor='<section id="validation" class="page" hidden><div class="pagehead"><h2>Проверка прогнозов</h2></div>';
+if(!html.includes(validationAnchor))throw Error('Validation panel not found');
+html=html.replace(validationAnchor,validationAnchor+`<div class="panel" id="serverForecastAudit"><h2>Точность серверных прогнозов</h2><p class="hint">Brier: меньше — лучше. Сравнение с исторической частотой. Каждый прогноз фиксируется до закрытия интервала; пропущенные прогнозы не создаются задним числом.</p><div id="serverForecastAuditRows"></div></div>`);
+
 // Keep historical manually annotated records accessible, but default to server-fed news.
 const newsStart='<div class="panel"><div class="section"><h2>Новостные события</h2>';
 const newsEnd='<div id="labEvents"></div></div>';
@@ -29,6 +37,7 @@ for(const f of ['sw.js','worker-v37.js'])await copyFile(path.join(root,f),path.j
 await copyFile(path.join(dir,'cloud-ui.js'),path.join(dist,'cloud-ui.js'));
 await copyFile(path.join(dir,'market-rpc.js'),path.join(dist,'market-rpc.js'));
 await copyFile(path.join(dir,'news-ui.js'),path.join(dist,'news-ui.js'));
+for(const f of ['forecast-ui.js','forecast-ui.css'])await copyFile(path.join(dir,f),path.join(dist,f));
 // Rewrite only the generated Telegram build; the GitHub Pages app is unchanged.
 let transport=await readFile(path.join(root,'market-v411.js'),'utf8');
 if(!transport.includes('fetcher=globalThis.fetch'))throw Error('Market transport signature changed');
