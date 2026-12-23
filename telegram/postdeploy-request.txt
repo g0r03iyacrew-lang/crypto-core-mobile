@@ -1,0 +1,2 @@
+Owner-confirmed CRYPTO CORE repurpose: verify published app, DB, scheduling and public market API, then configure bot profile and menu. No messages or real trades.
+2026-12-23
