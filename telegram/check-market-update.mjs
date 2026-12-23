@@ -1,6 +1,7 @@
 // Verify the existing project and run the actual gateway code inside Telegram's cloud.
 // This smoke test uses only public exchange requests and a CLI test context.
-import {getFiles,runFunction} from './node_modules/@tgcloud/cli/src/api/endpoints.js';
+import {getFiles,getTasks,runFunction} from './node_modules/@tgcloud/cli/src/api/endpoints.js';
+import {readTasksSummary} from './node_modules/@tgcloud/cli/src/core/tasks.js';
 import {readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
 const token=process.env.TGCLOUD_TOKEN||'',secretOwner=process.env.CRYPTO_TG_OWNER_ID||'0';
@@ -24,14 +25,32 @@ if(!linked||linked.shaOK!==true||!Number.isSafeInteger(linked.id)||linked.id<0||
 if(!sources['endpoints/cryptoPair'])fail('Owner pairing endpoint is missing.');
 console.log('Owner binding runtime verified without taking ownership; '+(linked.id?'owner configured.':'waiting for single-use code.'));
 const uid=linked.id||1;
-async function call(input,label){try{const result=await runFunction(token,name,sources,input,{initData:{user:{id:uid}}});const r=result?.result;if(!r||r.status!==200||!r.body)fail(label+': no successful exchange response.');return r.body;}catch(e){const status=Number.isInteger(e?.status)&&e.status>=100&&e.status<=599?` HTTP ${e.status}`:'';fail(label+': runtime error'+status+'.');}}
+// Confirm the already provisioned database and recurring job, without changing user state.
+try{
+  const dbName='tasks/cryptoDBSmoke';const qa=await runFunction(token,dbName,{schema:sources.schema,[dbName]:`import {db} from 'sdk';import {portfolios} from '../schema.js';export default async function(){await db.select({revision:portfolios.revision}).from(portfolios).limit(1).all();return {ok:true};}`},{},{});
+  if(qa?.result?.ok!==true)throw Error('db');
+  const tasks=readTasksSummary(await getTasks(token));const job=tasks.schedules?.find(v=>v.name==='crypto-paper-minute');
+  if(!job?.enabled||job.paused||tasks.inSync!==true)throw Error('schedule');
+  console.log('Database read and recurring minute schedule verified.');
+  if(!linked.id){const tick=await runFunction(token,'tasks/paperTick',sources,{},{});if(tick?.result?.status!=='locked')throw Error('locked');console.log('Background task verified: waiting for owner; no account changes.');}
+}catch{fail('Database or background schedule verification failed.');}
+async function call(input,label){try{const result=await runFunction(token,name,sources,input,{initData:{user:{id:uid}}});const r=result?.result;if(!r||r.status!==200||!r.body)throw Error(label+': no successful exchange response.');return r.body;}catch(e){const status=Number.isInteger(e?.status)&&e.status>=100&&e.status<=599?` HTTP ${e.status}`:'';throw Error(label+': runtime error'+status+'.');}}
 const now=Date.now(),end=String(Math.floor(now/300000)*300000-1);
-for(const source of ['global','eu','binance']){
+async function checkSource(source){
  const by=source!=='binance';const time=await call({source,path:by?'/v5/market/time':'/api/v3/time',params:{}},source+' time');
- const clock=by?Number(time?.result?.timeSecond)*1000:Number(time.serverTime);if(!Number.isFinite(clock)||Math.abs(clock-Date.now())>120000)fail(source+' stale clock.');
- const tick=await call({source,path:by?'/v5/market/tickers':'/api/v3/ticker/24hr',params:by?{category:'spot'}:{symbols:'["BTCUSDT"]'}},source+' ticker');const rows=by?tick.result?.list:tick;if(!Array.isArray(rows)||!rows.some(x=>x.symbol==='BTCUSDT'&&Number(x.lastPrice)>0))fail(source+' invalid ticker.');
- const depth=await call({source,path:by?'/v5/market/orderbook':'/api/v3/depth',params:by?{category:'spot',symbol:'BTCUSDT',limit:'50'}:{symbol:'BTCUSDT',limit:'50'}},source+' depth');const d=by?depth.result:depth,b=by?d?.b:d?.bids,a=by?d?.a:d?.asks;if(!(Number(b?.[0]?.[0])>0&&Number(a?.[0]?.[0])>=Number(b[0][0])))fail(source+' invalid book.');
- const limit=source==='global'?'1000':'3';const hist=await call({source,path:by?'/v5/market/kline':'/api/v3/klines',params:by?{category:'spot',symbol:'BTCUSDT',interval:'5',end,limit}:{symbol:'BTCUSDT',interval:'5m',endTime:end,limit}},source+' candles');const list=by?hist.result?.list:hist;if(!Array.isArray(list)||list.length!==Number(limit)||!list.every(x=>Array.isArray(x)&&x.length===6&&Number(x[0])<=Number(end)&&Number(x[4])>0))fail(source+' invalid candles.');
+ const clock=by?Number(time?.result?.timeSecond)*1000:Number(time.serverTime);if(!Number.isFinite(clock)||Math.abs(clock-Date.now())>120000)throw Error(source+' stale clock.');
+ const tick=await call({source,path:by?'/v5/market/tickers':'/api/v3/ticker/24hr',params:by?{category:'spot'}:{symbols:'["BTCUSDT"]'}},source+' ticker');const rows=by?tick.result?.list:tick;if(!Array.isArray(rows)||!rows.some(x=>x.symbol==='BTCUSDT'&&Number(x.lastPrice)>0))throw Error(source+' invalid ticker.');
+ const depth=await call({source,path:by?'/v5/market/orderbook':'/api/v3/depth',params:by?{category:'spot',symbol:'BTCUSDT',limit:'50'}:{symbol:'BTCUSDT',limit:'50'}},source+' depth');const d=by?depth.result:depth,b=by?d?.b:d?.bids,a=by?d?.a:d?.asks;if(!(Number(b?.[0]?.[0])>0&&Number(a?.[0]?.[0])>=Number(b[0][0])))throw Error(source+' invalid book.');
+ const limit=source==='global'?'1000':'3';const hist=await call({source,path:by?'/v5/market/kline':'/api/v3/klines',params:by?{category:'spot',symbol:'BTCUSDT',interval:'5',end,limit}:{symbol:'BTCUSDT',interval:'5m',endTime:end,limit}},source+' candles');const list=by?hist.result?.list:hist;if(!Array.isArray(list)||list.length!==Number(limit)||!list.every(x=>Array.isArray(x)&&x.length===6&&Number(x[0])<=Number(end)&&Number(x[4])>0))throw Error(source+' invalid candles.');
  console.log(source+': LIVE time, ticker, depth and '+limit+' closed candles verified.');
 }
-console.log('Live gateway checks passed. No account or order endpoints were used.');
+// The selected Bybit Global market is release-critical. Other sources are checked
+// independently; an upstream regional outage must not prevent owner linking.
+for(const source of ['global','eu','binance']){
+ let verified=false,reason='';
+ for(let attempt=0;attempt<2&&!verified;attempt++){
+   try{await checkSource(source);verified=true;}catch(e){reason=String(e.message).slice(0,120);if(attempt===0)await new Promise(r=>setTimeout(r,1500));}
+ }
+ if(!verified){if(source==='global')fail('Required market unavailable: '+reason);console.warn('Optional market not confirmed: '+reason);}
+}
+console.log('Required live gateway checks passed. No account or order endpoints were used.');
