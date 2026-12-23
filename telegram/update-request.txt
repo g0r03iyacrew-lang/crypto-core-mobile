@@ -1,3 +1,2 @@
 UPDATE app8681209681 AIStudentAliceBot
-4.2.3 automatic public news, persistent dated events, market reaction research and 720-day spot fix; preserve owner and paper state.
-2026-12-23
+4.2.4 bounded accelerated history warm-up, delayed close-aligned observation, full training criteria, exact live-window equivalence; preserve DB and news.
