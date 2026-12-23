@@ -1,2 +1,2 @@
 UPDATE app8681209681 AIStudentAliceBot
-4.3.0 DEEP LEARNING LAB — walk-forward, live paper evidence and validated priority
+4.4.0 FORECAST CALIBRATION — eight causal horizons, stored prospective probabilities and drift tracking
