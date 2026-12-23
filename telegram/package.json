@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/test-cloud.mjs && node tests/test-gateway.mjs && node tests/test-pairing.mjs && node tests/test-news.mjs && node tests/test-fast-training.mjs",
+    "test": "node tests/test-cloud.mjs && node tests/test-gateway.mjs && node tests/test-pairing.mjs && node tests/test-news.mjs && node tests/test-fast-training.mjs && node tests/test-evidence.mjs",
     "deploy": "npm run build && tgcloud push"
   },
   "devDependencies": {
