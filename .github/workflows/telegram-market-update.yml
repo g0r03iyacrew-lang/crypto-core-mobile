@@ -1,0 +1,86 @@
+name: CRYPTO CORE Telegram market transport update
+on:
+  push:
+    branches: [main]
+    paths: ['telegram/update-request.txt']
+permissions:
+  contents: read
+concurrency:
+  group: crypto-core-telegram
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: telegram
+    env:
+      EXPECTED_APP: app8681209681
+      EXPECTED_BOT: AIStudentAliceBot
+      MODE: requested-update
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: telegram/package-lock.json
+      - name: Build and verify 4.2.1 with the owner setting
+        env:
+          CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
+        run: |
+          grep -Fxq 'UPDATE app8681209681 AIStudentAliceBot' update-request.txt
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test
+          npx --no-install tgcloud init --no-git
+      - name: Verify target and live market gateway before publishing
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
+          CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node check-target.mjs
+          node check-market-update.mjs
+          NO_COLOR=1 npx --no-install tgcloud fetch >"$RUNNER_TEMP/crypto-update-fetch.txt" 2>&1
+          if grep -Eiq 'unresolved|server sent no source' "$RUNNER_TEMP/crypto-update-fetch.txt"; then echo 'Incomplete snapshot'; exit 1; fi
+          NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-update-status.txt" 2>&1
+          if grep -Eq "Deleted locally \(still (in snapshot|deployed)\):|^  - " "$RUNNER_TEMP/crypto-update-status.txt"; then echo 'Unexpected deletions; stopped'; exit 1; fi
+      - name: Publish market transport without resetting database
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if ! NO_COLOR=1 npx --no-install tgcloud push >"$RUNNER_TEMP/crypto-update-push.txt" 2>&1; then
+            node --input-type=module - <<'JS'
+          import {readFileSync} from 'node:fs';
+          const token=process.env.TGCLOUD_TOKEN||'';
+          const text=readFileSync(process.env.RUNNER_TEMP+'/crypto-update-push.txt','utf8');
+          for(let line of text.split(/\r?\n/).filter(x=>/error|failed|invalid|warn|forbidden|denied|cannot|✗|not allowed|limit|HTTP/i.test(x)).slice(-8)){
+            if(token)line=line.split(token).join('[redacted]');line=line.replace(/app[0-9]+:[A-Za-z0-9_-]+/g,'[redacted]').replace(/Bearer\s+\S+/gi,'Bearer [redacted]');console.log(line.slice(0,240));}
+          JS
+            exit 1
+          fi
+          echo 'Cloud code and static update: published.'
+      - name: Verify public assets and deployed gateway
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
+          CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
+          CHECK_PUBLISHED: '1'
+        run: |
+          set -euo pipefail
+          for i in 1 2 3 4; do
+            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '4.2.1' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
+            sleep 4
+          done
+          grep -Fq 'market-rpc.js' "$RUNNER_TEMP/crypto-market-index.html"
+          curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/market-v411.js" -o "$RUNNER_TEMP/crypto-market-adapter.js"
+          grep -Fq 'fetcher=globalThis.CryptoMarketRPC.fetch' "$RUNNER_TEMP/crypto-market-adapter.js"
+          echo 'Hosted Telegram-specific market adapter verified.'
+          node check-market-update.mjs
