@@ -50,25 +50,25 @@ assert.deepEqual(entries.rows.map(e=>e.kind),['pause','error','start','pause','m
 assert.equal((await api({},session)).historyCount,7);
 assert.equal((await api({},session)).enabled,false);
 // Real owner command and scheduled mark path in an isolated runtime.
-const input={action:'seriesOpen',symbol:'BTCUSDT',side:'long',step:50,third:'between',version:0};
+const input={action:'seriesOpen',symbol:'BTCUSDT',side:'long',leverage:10,version:0};
 await assert.rejects(api(input,{initData:{user:{id:42}}}),/Доступ/);
 await assert.rejects(api({...input,symbol:'BAD'},session),/Проверьте/);
 let price=100;
 globalThis.fixture.fetch=async (url,options)=>{
  assert.ok(url.includes('orderbook'));assert.equal(options.method,'GET');
- return {ok:true,json:async()=>({retCode:0,result:{s:'BTCUSDT',b:[[price-.01,5]],a:[[price+.01,5]],ts:now}})};
+ return {ok:true,json:async()=>({retCode:0,result:{s:'BTCUSDT',b:[[price-.01,50]],a:[[price+.01,50]],ts:now}})};
 };
 const started=await api(input,session);
 assert.equal(started.series.legs.length,1);assert.equal(started.enabled,false);
 await assert.rejects(api(input,session),/изменилось/);
-now+=60000;price=49;await tick();
+now+=60000;price=94;await tick();
 const second=await api({},session);
 assert.equal(second.series.legs[1].side,'short');
 assert.equal((await api({action:'seriesPause',version:2},session)).series.paused,true);
-now+=60000;price=51;await tick();
+now+=60000;price=96;await tick();
 assert.equal((await api({},session)).series.legs.length,2);
 await api({action:'seriesResume',version:3},session);
-now+=60000;price=53;await tick();
+now+=60000;price=101;await tick();
 const third=await api({},session);
 assert.equal(third.series.legs[2].cost,60);
 assert.equal(third.series.legs[2].side,'long');

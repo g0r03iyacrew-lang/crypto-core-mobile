@@ -11,7 +11,7 @@
  const ids=Object.keys(strategies);
  const types={freeze:'Пауза добавлений',resume:'Возобновление серии',entry:'Вход',exit:'Выход',skip:'Пропуск',start:'Запуск',pause:'Пауза входов',error:'Проблема с данными',recovery:'Котировки получены',missed:'Окно пропущено',gap:'Перерыв в наблюдении'};
  const events={sweep_lower:'Возврат снизу',sweep_upper:'Возврат сверху',sweep_both:'Обе границы',breakout_up:'Пробой вверх',breakout_down:'Пробой вниз',inside:'В диапазоне'};
- const reasons={manualEntry:'Вход по команде',adverse:'Движение против входа',between:'Разворот между входами',return:'Возврат к первой цене',step:'Шаг против второй',seriesClose:'Общее закрытие',capacity:'Недостаточно средств или заявок',skip:'Нет сигнала',missing:'Не хватает данных',correlated:'Высокая корреляция',duplicate:'Пара уже открыта',limit:'Лимит позиций',stop:'Стоп',take:'Цель',time:'По времени',book:'Стакан недоступен',depth:'Недостаточно заявок',clock:'Время биржи недоступно',history:'История неполная',correlation:'Нет корреляции',window:'Окно истекло'};
+ const reasons={manualEntry:'Вход по команде',marginHalf:'Убыток 50% маржи',seriesTarget:'Достигнута цель по марже',seriesClose:'Закрыто вручную',capacity:'Недостаточно средств или заявок',skip:'Нет сигнала',missing:'Не хватает данных',correlated:'Высокая корреляция',duplicate:'Пара уже открыта',limit:'Лимит позиций',stop:'Стоп',take:'Цель',time:'По времени',book:'Стакан недоступен',depth:'Недостаточно заявок',clock:'Время биржи недоступно',history:'История неполная',correlation:'Нет корреляции',window:'Окно истекло'};
  const holds={scalp:'30 мин',day:'4 ч',swing:'24 ч',position:'72 ч'};
  const exchanges={global:'Bybit Global',eu:'Bybit EU',binance:'Binance'};
  const fmt=(x,d=2)=>Number.isFinite(x)?x.toLocaleString('ru-RU',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
@@ -66,14 +66,14 @@
   link.onclick=()=>{$('strategy').value=id;$('symbol').value='';$('kind').value='all';navigate('tradeHistory');};
   d.append(link);
  }
- const thirdLabels={between:'Разворот между ценами входа, когда обе позиции в минусе',return:'Возврат к цене первого входа',step:'Такой же процент против второго входа'};
- const seriesSetup=()=>({symbol:$('seriesSymbol').value,side:$('seriesSide').value,step:Number($('seriesStep').value),third:$('seriesThird').value});
+ const seriesSetup=()=>({symbol:$('seriesSymbol').value,side:$('seriesSide').value,leverage:Number($('seriesLeverage').value)});
  function previewSeries(){
-  const {side,step,third}=seriesSetup(),long=side==='long',valid=Number.isFinite(step)&&step>=.1&&step<=99;
-  $('seriesOpen').disabled=!valid||busy;
-  $('seriesOpen').textContent='Открыть '+side.toUpperCase()+' на 20 USDT';
-  $('seriesPreview').textContent=valid?(long?'LONG 20 → SHORT 40 → LONG 60':'SHORT 20 → LONG 40 → SHORT 60')+
-   ' USDT. Если первый вход по 100, второй при цене '+(long?'≤ ':'≥ ')+price(100+(long?-step:step))+'. '+thirdLabels[third]+'.':'Выберите шаг от 0,1 до 99% цены.';
+  const {side,leverage}=seriesSetup(),long=side==='long';
+  $('seriesOpen').disabled=busy;
+  $('seriesOpen').textContent='Открыть '+side.toUpperCase()+' · маржа 20 USDT';
+  $('seriesPreview').textContent=(long?'LONG 20 → SHORT 40 → LONG 60':'SHORT 20 → LONG 40 → SHORT 60')+
+   ' USDT маржи. Объёмы при '+leverage+'× — '+[20,40,60].map(m=>m*leverage).join(' → ')+
+   ' USDT. При входе по 100 второй порог '+(long?'≤ ':'≥ ')+price(100+(long?-50:50)/leverage)+'.';
  }
  function renderSeries(s){
   const wallet=$('seriesBalances'),positions=$('seriesPositions');
@@ -83,25 +83,33 @@
   row(wallet,'Стоимость счёта',fmt(s.equity)+' USDT');
   row(wallet,'Закрыто серий · '+s.closed,signed(s.net),color(s.net));
   if(!s.active){
-   if(s.closed)row(wallet,'Последняя серия',signed(s.lastNet),color(s.lastNet));
+   if(s.closed){
+    row(wallet,'Последняя серия',signed(s.lastNet),color(s.lastNet));
+    row(wallet,'Причина закрытия',s.lastWinner?'Цель достигнута · № '+s.lastWinner:'Вручную');
+   }
    previewSeries();return;
   }
   row(wallet,'Серия № '+s.number+' · итог сейчас',signed(s.pnl),color(s.pnl));
-  row(wallet,'Объём позиций',fmt(s.reserved)+' USDT');
+  row(wallet,'Маржа · плечо '+s.leverage+'×',fmt(s.reserved)+' USDT');
+  row(wallet,'Объём при входе',fmt(s.notional)+' USDT');
   row(wallet,'Середина стакана',price(s.mid));
-  if(!s.fresh)positions.append(el('p',s.issue==='capacity'?'Недостаточно доступных средств или объёма в стакане. Вход пропущен.':'Нет свежей оценки. Ждём новый стакан.','warning'));
-  const [a,b]=s.legs;
-  if(!b)positions.append(el('p','Второй вход при движении на '+s.step+'% против первого. Порог '+(a.side==='long'?'≤ ':'≥ ')+price(s.trigger)+'.'));
-  else if(s.legs.length===2)positions.append(el('p','Третий вход · '+thirdLabels[s.third]+(s.third==='step'?' ('+s.step+'%)':'')+'.'));
+  row(wallet,'Цель одной позиции','+'+fmt(s.target)+' USDT');
+  positions.append(el('small','Когда одна позиция заработает '+s.target+' USDT после расходов, серия закроется целиком. Итог учитывает убытки остальных позиций.'));
+  if(!s.fresh||s.issue)positions.append(el('p',s.issue==='capacity'?'Недостаточно доступных средств или объёма в стакане. Вход пропущен.':'Нет свежей оценки. Ждём новый стакан.','warning'));
+  const last=s.legs.at(-1);
+  if(last.trigger!=null)positions.append(el('p',(s.paused?'Добавления остановлены. ':'')+
+   'Порог для входа № '+(last.index+1)+' · убыток '+(last.cost/2)+' USDT по позиции № '+last.index+'. Цена '+(last.side==='long'?'≤ ':'≥ ')+price(last.trigger)+'.'));
   else positions.append(el('p','Все три позиции открыты. Новых входов не будет.'));
   for(const leg of s.legs){
    const box=el('div','','position');
-   row(box,leg.index+' · '+leg.side.toUpperCase()+' · '+leg.cost+' USDT',signed(leg.pnl),color(leg.pnl));
+   row(box,leg.index+' · '+leg.side.toUpperCase()+' · маржа '+leg.cost,fmt(leg.notional)+' USDT');
+   row(box,'Результат по цене',signed(leg.markPnl),color(leg.markPnl));
+   row(box,'После расходов',signed(leg.pnl),color(leg.pnl));
    row(box,'Вход · '+time(leg.opened),price(leg.entry));
    row(box,'Выход сейчас',price(leg.exit));
    positions.append(box);
   }
-  positions.append(el('small','Оценка после комиссий и проскальзывания. Общий выход вручную. Пауза A–E на эту серию не влияет.'));
+  positions.append(el('small','Пауза добавлений сохраняет автовыход. Можно закрыть всю серию вручную.'));
   $('seriesPause').hidden=s.legs.length===3;
   $('seriesPause').textContent=s.paused?'Возобновить добавления':'Остановить добавления';
  }
@@ -151,7 +159,7 @@
   for(const [title,value,cls] of [['Закрытый итог',signed(sum(a=>a.net)),color(sum(a=>a.net))],['Открыто',open],['Закрыто',sum(a=>a.closed)]]){
    const box=el('div');box.append(el('small',title),el('b',value,cls));$('summary').append(box);
   }
-  $('pauseNote').textContent=!r.enabled&&open?'Позиции продолжают проверяться. Новых входов нет.':r.enabled?'Виртуальные сделки · без плеча':'По 1 000 USDT на старте · только виртуальные сделки';
+  $('pauseNote').textContent=!r.enabled&&open?'Позиции продолжают проверяться. Новых входов нет.':r.enabled?'Счета A–E · без плеча':'По 1 000 USDT на старте · только виртуальные сделки';
   $('notice').replaceChildren();
   if(equity==null)$('notice').append(el('p','Есть позиции без свежей цены. Общая оценка временно скрыта.','warning'));
   if(r.issues.length)$('notice').append(el('p',r.issues.map(x=>{const [key,s]=x.split(':');return reasons[key]+' · '+coin(s);}).join(' / '),'warning'));
@@ -181,9 +189,13 @@
   if(e.reason)row(d,'Причина',e.strategy==='random'&&e.reason==='skip'?'Вне контрольной выборки':reasons[e.reason]||e.reason);
   if(e.event)row(d,'Свеча',events[e.event]);
   if(e.series){
-   if(e.step!=null)row(d,'Шаг',e.step+'% цены');
+   if(e.leverage)row(d,'Плечо',e.leverage+'×');
+   if(e.notional)row(d,'Объём при входе',fmt(e.notional));
+   if(e.trigger!=null)row(d,'Порог входа',price(e.trigger));
+   if(e.triggerPnl!=null)row(d,'Результат предыдущей по цене',signed(e.triggerPnl));
    if(e.mid!=null)row(d,'Середина стакана',price(e.mid));
-   if(e.third)d.append(el('small','Третий вход · '+thirdLabels[e.third]));
+   if(e.target!=null)row(d,'Цель одной позиции','+'+fmt(e.target)+' USDT');
+   if(e.winner)row(d,'Достигла цели','Позиция № '+e.winner);
    if(e.seriesNet!=null)row(d,'Вся серия',signed(e.seriesNet),color(e.seriesNet));
   }
   if(strategies[e.strategy]&&e.kind==='entry')d.append(el('p',strategies[e.strategy][1]));
@@ -195,7 +207,7 @@
   if(e.expires)row(d,'Срок выхода',time(e.expires));
   if(e.kind==='exit')row(d,'Время выхода',time(e.at));
   for(const [k,name] of [['entry','Цена входа'],['exit','Цена выхода'],['qty','Количество']])if(e[k]!=null)row(d,name,price(e[k]));
-  for(const [k,name] of [['cost','Сумма входа'],['fees','Комиссии'],['cash','Свободно после'],['volume','Объём / среднее'],['spread','Спред, б.п.'],['imbalance','Дисбаланс'],['corr','Макс. корреляция']])if(e[k]!=null)row(d,name,fmt(e[k],3));
+  for(const [k,name] of [['cost',e.series?'Маржа':'Сумма входа'],['fees','Комиссии'],['cash','Свободно после'],['volume','Объём / среднее'],['spread','Спред, б.п.'],['imbalance','Дисбаланс'],['corr','Макс. корреляция']])if(e[k]!=null)row(d,name,fmt(e[k],3));
   if(e.pnl!=null)row(d,'Итог сделки',signed(e.pnl),color(e.pnl));
  }
  function rpc(name,input={}){
@@ -255,10 +267,10 @@
   const a=el('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
  }
  function csv(rows,source){
-  const headers=['№','Биржа','Время UTC','Действие','Стратегия','Пара','Причина','Время входа UTC','Срок','Вход','Выход','Количество','Сумма','Комиссии','Результат','Свободно','Свеча','Объём / среднее','Спред (б.п.)','Дисбаланс','Корреляция','Серия','Позиция','Сторона','Шаг цены (%)','Третий вход','Середина стакана','Итог серии (последняя запись)'];
+  const headers=['№','Биржа','Время UTC','Действие','Стратегия','Пара','Причина','Время входа UTC','Срок','Вход','Выход','Количество','Сумма или маржа','Комиссии','Результат','Свободно','Свеча','Объём / среднее','Спред (б.п.)','Дисбаланс','Корреляция','Серия','Позиция','Сторона','Плечо','Номинал','Порог входа','Результат предыдущей по цене','Середина стакана','Итог серии (последняя запись)','Цель одной позиции','Номер позиции, достигшей цели'];
   const quote=x=>'"'+String(x??'').replaceAll('"','""')+'"';
   const utc=x=>x?new Date(x).toISOString():'';
-  const values=rows.map(e=>[e.seq,exchanges[source],utc(e.at),types[e.kind],label(e.strategy),e.symbol,reasons[e.reason],utc(e.opened),holds[e.horizon],e.entry,e.exit,e.qty,e.cost,e.fees,e.pnl,e.cash,events[e.event],e.volume,e.spread,e.imbalance,e.corr,e.series,e.leg,e.side,e.step,thirdLabels[e.third],e.mid,e.lastLeg?e.seriesNet:'']);
+  const values=rows.map(e=>[e.seq,exchanges[source],utc(e.at),types[e.kind],label(e.strategy),e.symbol,reasons[e.reason],utc(e.opened),holds[e.horizon],e.entry,e.exit,e.qty,e.cost,e.fees,e.pnl,e.cash,events[e.event],e.volume,e.spread,e.imbalance,e.corr,e.series,e.leg,e.side,e.leverage,e.notional,e.trigger,e.triggerPnl,e.mid,e.lastLeg?e.seriesNet:'',e.target,e.winner]);
   return '\uFEFF'+[headers,...values].map(line=>line.map(quote).join(';')).join('\r\n');
  }
  $('export').onclick=async()=>{
@@ -293,7 +305,7 @@
  $('strategy').add(new Option('Переворот','series'));
  for(const opt of Array.from($('symbol').options).slice(1))$('seriesSymbol').add(new Option(opt.text,opt.value));
  $('seriesSymbol').value='BTCUSDT';
- for(const id of ['seriesStep','seriesSide','seriesThird'])$(id).oninput=previewSeries;
+ for(const id of ['seriesSide','seriesLeverage'])$(id).oninput=previewSeries;
  $('seriesOpen').onclick=()=>seriesCommand('seriesOpen');
  $('seriesClose').onclick=()=>seriesCommand('seriesClose');
  $('seriesPause').onclick=()=>seriesCommand(state.series.paused?'seriesResume':'seriesPause');

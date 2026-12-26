@@ -19,7 +19,7 @@ export default async function(){
  const rows=await api.candles(p,end-49*p.step,end),book=await api.depth();
  const snapshot=liquiditySnapshot(rows.map(x=>({high:x[2],low:x[3],close:x[4],volume:x[5]})),book);
  // Exercise price/fee math in memory, without sending controls or writing a ledger.
- const trial=beginSeries(null,{side:'long',symbol:r.schedule[0].symbol,step:50,third:'between'},book,now);
+ const trial=beginSeries(null,{side:'long',symbol:r.schedule[0].symbol,leverage:10},book,now);
  const closed=updateSeries(trial.state,book,now,true);
  const ok=Number.isFinite(closed.state.net)&&closed.events.length===1&&r.series.base===20&&r.schedule.length===10&&new Set(r.schedule.map(x=>x.symbol)).size===10&&
   r.schedule.filter(x=>x.control).length===5&&Object.keys(r.accounts).length===5&&
