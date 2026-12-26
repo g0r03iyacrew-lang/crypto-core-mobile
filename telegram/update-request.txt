@@ -1,2 +1,2 @@
 UPDATE app8681209681 AIStudentAliceBot
-5.3.3 Integrated Testing & Deployment — Learning Audit, Liquidity Intelligence and five paper accounts
+5.4.0 Strategy Lab — five paper strategies and a persistent trade journal

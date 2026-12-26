@@ -28,6 +28,8 @@ jobs:
           node-version: '22'
       - run: |
           npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install tgcloud push --help
+          grep -nE 'deleted|deletions|Deleted locally|removed|--force' node_modules/@tgcloud/cli/src/commands/{push,status}.js || true
           npm run build
           npm test
   update:
