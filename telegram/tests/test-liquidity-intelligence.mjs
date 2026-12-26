@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {liquiditySnapshot,bookSnapshot} from '../tgcloud/lib/liquidity_intelligence.js';
+const history=Array.from({length:48},()=>({high:102,low:98,close:100,volume:10}));
+const snapshot=last=>liquiditySnapshot([...history,last]);
+assert.equal(snapshot({high:105,low:99,close:101,volume:20}).event,'sweep_upper');
+assert.equal(snapshot({high:101,low:95,close:99,volume:20}).event,'sweep_lower');
+assert.equal(snapshot({high:105,low:99,close:104,volume:20}).event,'breakout_up');
+assert.equal(snapshot({high:101,low:95,close:96,volume:20}).event,'breakout_down');
+assert.equal(snapshot({high:101,low:99,close:100,volume:20}).relativeVolume,2);
+assert.equal(liquiditySnapshot(history).status,'insufficient');
+assert.equal(bookSnapshot({bids:[[101,1]],asks:[[100,1]]}).status,'crossed');
+assert.equal(bookSnapshot({bids:[],asks:[]}).status,'invalid');
+assert.ok(bookSnapshot({bids:[[99.9,10]],asks:[[100.1,1]]}).imbalance>0);
+console.log('Liquidity tests passed');
