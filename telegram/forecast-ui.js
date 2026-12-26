@@ -53,6 +53,12 @@
   }
   for(const a of profiles){const box=el('details','','pf-card sf-audit'),t=a.training,l=a.live;box.append(el('summary',a.name+' · '+(a.current?t?.passed?'История пройдена':'Контроль не пройден':'Обучение')+' · '+l.n+' новых проверок'));
    stats(box,a);
+   if(t?.candidates?.length){
+    const comparison=el('details');comparison.append(el('summary','Сравнить 6 моделей'));
+    line(comparison,'Настройка на двух периодах. Положительная разница Brier означает меньшую ошибку относительно базы. На контрольном периоде проверяется только выбранная модель.');
+    for(const c of t.candidates)line(comparison,(c.id===t.which.id?'Выбрана · ':'')+c.id+' · Δ '+fmt(c.edge)+' · по периодам '+c.folds.map(f=>fmt(f.edge)+' ('+f.n+')').join(' / '));
+    box.append(comparison);
+   }
    if(t?.hold){line(box,'История: '+t.trainCount+' обуч. · '+t.tune.map(v=>v.n).join(' + ')+' настройка · '+t.hold.n+' контроль · обучение до '+date(t.trainLastLabel));line(box,'Преимущество по четырём контрольным периодам: '+t.blocks.map(fmt).join(' / '));}
    if(l.bins.length){line(box,'Калибровка: оценённая вероятность / фактическая частота','smalltitle');for(const b of l.bins)line(box,pct(b.expected)+' / '+pct(b.actual)+' · '+b.n+' наблюдений');}
    if(Object.keys(l.groups).length){line(box,'Контекст наблюдений','smalltitle');for(const [k,g] of Object.entries(l.groups))line(box,({'regime:up':'Растущий рынок','regime:down':'Падающий рынок','regime:range':'Боковой рынок','news:event':'Новости','news:quiet':'Без замеченных событий','news:unknown':'Новостной фон неизвестен'}[k]||k)+' · '+g.n+' · преимущество Brier '+fmt(g.edge));}

@@ -1,3 +1,4 @@
+import {verifyLab} from './check-lab-update.mjs';
 import {getFiles,runFunction} from './node_modules/@tgcloud/cli/src/api/endpoints.js';
 import {readFile,readdir} from 'node:fs/promises';
 import path from 'node:path';
@@ -28,3 +29,4 @@ if(published&&result.enabled){
  }
  const after=await smoke();console.log('Forecast status (after initial cycles): '+JSON.stringify(after));
 }
+await verifyLab({token,sources,published,runFunction});

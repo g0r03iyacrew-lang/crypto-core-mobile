@@ -11,6 +11,6 @@ export function rangeSnapshot(candles,windows=[12,48,288]){
   const last=candles.at(-1);
   return {n,status:'ready',low,high,widthPct:100*width/price,location:width?(price-low)/width:null,
    breakout:price>high?'up':price<low?'down':'none',
-   sweep: last.high>high&&last.low<low?'both':last.high>high&&price<=high&&price>=low?'upper':last.low<low&&price>=low&&price<=high?'lower':'none'};
+   sweep: price>=low&&price<=high&&last.high>high&&last.low<low?'both':last.high>high&&price<=high&&price>=low?'upper':last.low<low&&price>=low&&price<=high?'lower':'none'};
  });
 }

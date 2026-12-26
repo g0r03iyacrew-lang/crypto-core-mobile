@@ -70,7 +70,7 @@ export function trainHorizon(rows,p,h){
  if(!(test.edge>=.01&&blocks.filter(v=>v>0).length>=3))reasons.push('Контроль не подтверждает преимущество');
  // Fit, candidate and baseline were frozen using the first 75%. No holdout
  // probabilities, labels or selection criteria are fed back into model fitting.
- return{h,which:chosen.which,baseKind,model,trainCount:train.length,tune:chosen.folds,hold:compact(test),blocks,passed:!reasons.length,reasons,cutoff:rows[c][0]+p.step,trainLastLabel:rows[train.at(-1).i+h.bars][0]+p.step};
+ return{h,candidates:rank.map(r=>({id:r.which.id,edge:r.edge,folds:r.folds})),which:chosen.which,baseKind,model,trainCount:train.length,tune:chosen.folds,hold:compact(test),blocks,passed:!reasons.length,reasons,cutoff:rows[c][0]+p.step,trainLastLabel:rows[train.at(-1).i+h.bars][0]+p.step};
 }
 export function trainProfile(rows,p){
  S.validate(rows,p);const anchor=rows.at(-1)[0]+p.step;

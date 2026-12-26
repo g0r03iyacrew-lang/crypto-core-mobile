@@ -13,6 +13,7 @@ for(const p of S.PROFILES){
  for(const h of HORIZONS[p.id]){
   const m=base.models[h.id],q=perturbed.models[h.id];
   ok(!!m.model);eq(m.model,q.model);eq(m.which,q.which);eq(m.baseKind,q.baseKind);eq(m.tune,q.tune);ok(m.trainLastLabel<m.cutoff);
+  eq(m.candidates.length,6);eq(m.candidates,q.candidates);eq(m.candidates[0].id,m.which.id);
   const x=samples(a,h,WARM,Math.floor(a.length*.75));ok(x.every((v,i)=>!i||v.i-x[i-1].i>=h.bars));ok(x.at(-1).i+h.bars<Math.floor(a.length*.75));
   const f=features(a,Math.floor(a.length*.75)-1,h);eq(f,features(b,Math.floor(a.length*.75)-1,h));eq(f,features(a.slice(0,Math.floor(a.length*.75)),Math.floor(a.length*.75)-1,h));
   const prob=predict(m.model,m.which,features(a,a.length-1,h).keys,m.baseKind);near(prob.p.reduce((s,v)=>s+v,0),1);ok(prob.p.every(v=>v>=0&&v<=1));ok(prob.support>=0);ok(m.hold.n>0);ok(m.hold.brier>=0&&m.hold.brier<=2);
@@ -33,5 +34,5 @@ const changed=structuredClone(started),l=changed.ledgers.m5,key=l.pending.varian
 const publicView=overviewForecast(started,p,now);eq(publicView.length,2);ok(!('model' in publicView[0].training));eq(publicView[0].forecast.reference,f.reference);if(!f.passed)eq(publicView[0].forecast.p,null);const expired=overviewForecast(started,p,f.target);eq(expired[0].forecast,null);eq(expired[0].awaitingSettlement,true);
 ok(forecastKey(1,market,p)!==forecastKey(2,market,p));ok(forecastKey(1,market,p)!==forecastKey(1,{...market,symbol:'ETHUSDT'},p));
 const ui=await readFile(new URL('../dist/forecast-ui.js',import.meta.url),'utf8'),html=await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),runner=await readFile(new URL('../tgcloud/tasks/paperTick.js',import.meta.url),'utf8');
-ok(html.includes('4.4.0')&&html.includes('serverForecastAudit')&&html.includes('forecast-ui.js'));ok(ui.includes("'cryptoForecast'")&&ui.includes('Исследовательская оценка'));ok(!ui.includes('innerHTML'));ok(runner.includes("tasks.enqueue('forecastTick'"));
+ok(html.includes('5.3.3')&&html.includes('serverForecastAudit')&&html.includes('forecast-ui.js'));ok(ui.includes("'cryptoForecast'")&&ui.includes('Исследовательская оценка'));ok(!ui.includes('innerHTML'));ok(runner.includes("tasks.enqueue('forecastTick'"));
 console.log('PASS '+n+' checks: 8 horizons, non-overlap, holdout isolation, causal issuance, exact forward settlement, missed data, model-specific drift, probabilities and UI.');
