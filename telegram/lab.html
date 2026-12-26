@@ -3,14 +3,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0c1118">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
-<title>CRYPTO CORE 5.4.0 · Лаборатория</title>
+<title>CRYPTO CORE 5.5.0 · Лаборатория</title>
 <link rel="stylesheet" href="lab.css">
 <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
 <script defer src="lab-ui.js"></script></head>
 <body>
 <header><div class="brand">
 <svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><path fill="#59e3bc" d="M17 1 32 9.5V16l-6-3.5L17 7 7 13v11l10 5 9-5v-6l6 3.5V28l-15 8L1 27V10Z"/><path fill="#8bbaff" d="m17 11 8 4.5-5 3-3-1.6-3 1.6 6 3.5-4 2.5L9 21v-6Z"/></svg>
-<div><strong>CRYPTO CORE</strong><small>5.4.0 &nbsp; / &nbsp; PAPER</small></div>
+<div><strong>CRYPTO CORE</strong><small>5.5.0 &nbsp; / &nbsp; PAPER</small></div>
 <span id="alState" role="status">Загрузка</span>
 </div></header>
 <main id="cloudPanel">
@@ -32,6 +32,31 @@
 <small id="pauseNote"></small>
 </div>
 <div id="notice"></div>
+<details id="seriesPanel">
+<summary><div class="grow"><b>Переворот · 1× → 2× → 3×</b><small id="seriesStatus">Отдельный виртуальный счёт</small></div></summary>
+<div class="details">
+<div id="seriesBalances"></div>
+<div id="seriesSetup">
+<p>Первый вход в любой момент по текущему стакану. Вторая и третья позиции открываются автоматически, предыдущие остаются открытыми.</p>
+<div class="filters">
+<label>Пара<select id="seriesSymbol"></select></label>
+<label>Первый вход<select id="seriesSide"><option value="long">LONG ↑</option><option value="short">SHORT ↓</option></select></label>
+<label class="wide">Плечо для всей серии<select id="seriesLeverage"><option value="5">5×</option><option value="10" selected>10×</option><option value="20">20×</option><option value="50">50×</option></select></label>
+</div>
+<p id="seriesPreview"></p>
+<small>Только PAPER. Порог добавления — убыток 50% начальной маржи последней позиции. Стоп и цель счетов A–E здесь не действуют.</small>
+<p id="seriesExitRule">Закроем всю серию, когда прибыль одной позиции после расходов покроет всю открытую маржу. Цель растёт с каждым входом от 20 до 60 и затем до 120 USDT. Общий результат может быть отрицательным.</p>
+<button class="primary" id="seriesOpen">Открыть серию</button>
+</div>
+<div id="seriesLive" hidden>
+<div id="seriesPositions"></div>
+<button id="seriesPause" class="wide">Остановить добавления</button>
+<button id="seriesClose" class="wide">Закрыть всю серию</button>
+</div>
+<small id="seriesMessage" role="status"></small>
+<button id="seriesHistory" class="quiet">История переворотов →</button>
+</div></details>
+
 <div id="alReport"></div>
 </section>
 <section id="tradeHistory" hidden>
@@ -51,11 +76,17 @@
 <div class="box"><h2>Пять стратегий</h2>
 <p>Каждая получает одни и те же котировки и свой виртуальный счёт на 1 000 USDT. Правила фиксированы. Сравниваем закрытые сделки, прибыль на сделку и просадку. Данные пополняют статистику без автоматического изменения правил.</p>
 <div id="strategies"></div></div>
-<div class="box"><h2>Когда возможен вход</h2>
+<div class="box"><h2>Переворот в три входа</h2>
+<p>Серия работает на своём виртуальном счёте в 1 000 USDT. Первый вход по команде, в любое время. При плече 10× марже 20, 40 и 60 USDT соответствуют объёмы 200, 400 и 600 USDT.</p>
+<p>Когда убыток первой позиции по цене достигает 10 USDT, открываем встречную на 40 USDT маржи. При убытке второй в 20 USDT открываем третью в направлении первой, с маржой 60 USDT. Предыдущие позиции остаются открытыми. Сравнение идёт с фактической ценой входа каждой позиции по отдельности.</p>
+<p>Для порога 50% берём середину спотового стакана без вычета комиссий. Результат закрытия рассчитывается по исполнимым ценам с учётом глубины, проскальзывания 0,05% и комиссии 0,1% от объёма каждой стороны. Цены проверяются примерно раз в минуту. За одну проверку можно добавить одну позицию. Движения между снимками могут быть пропущены.</p>
+<p id="seriesExitInfo">Для автовыхода достаточно, чтобы одна позиция после расходов заработала сумму маржи всех открытых позиций. При одном входе цель 20 USDT, при двух — 60 USDT, при трёх — 120 USDT. Сначала проверяем выход, затем новый вход. Пауза добавлений сохраняет проверку выхода. Убытки других позиций уменьшают общий итог и могут превысить прибыль.</p>
+<p>Синтетические LONG и SHORT. Заём, фондирование и ликвидация не моделируются. Убыток может превысить маржу. Увеличение объёма не гарантирует возврата потерь.</p></div>
+<div class="box"><h2>Когда возможен вход A–E</h2>
 <p>Каждые сутки по UTC выбирается случайная минута первого окна. Затем идут ещё девять окон с шагом в два часа. Все десять пар разные. Расписание показано по Москве.</p>
 <p>Для диапазона берутся 48 закрытых пятиминутных свечей перед проверяемой свечой. Четыре срока удержания чередуются от 30 минут до 72 часов.</p>
 <p>На каждом счёте до пяти позиций по 20 USDT. Повторный вход в открытую пару запрещён. При корреляции доходностей от 0,80 с открытой парой за четыре часа либо при неполных данных новый вход пропускается.</p></div>
-<div class="box"><h2>Как считается результат</h2>
+<div class="box"><h2>Как считается результат A–E</h2>
 <p>Только виртуальные покупки без плеча. Используются доступные заявки стакана, комиссия 0,1% и дополнительное проскальзывание 0,05% в каждую сторону.</p>
 <p>Выход при −2%, +4% или по сроку. Сервер проверяет снимки примерно раз в минуту. Между проверками цена может пересечь порог и вернуться. Стоимость и просадка считаются по доступным оценкам.</p>
 <p>Пауза останавливает новые входы. За открытыми позициями сервер продолжает следить. Время в истории указано по Москве.</p></div>

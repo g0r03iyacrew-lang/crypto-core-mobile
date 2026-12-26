@@ -6,6 +6,7 @@ import {get} from '../lib/db-state.js';
 import {market} from '../lib/public-market.js';
 import {labKey,labView} from '../lib/asymmetric_runner.js';
 import {readLab} from '../lib/asymmetric_paper.js';
+import {beginSeries,updateSeries} from '../lib/reversal.js';
 import {liquiditySnapshot} from '../lib/liquidity_intelligence.js';
 export default async function(){
  const id=await effectiveOwner(),row=id?await get(id):null;
@@ -13,17 +14,20 @@ export default async function(){
  const raw=row?await kv.get(labKey(id,m.source)):null;
  const s=readLab(raw,!!row?.state?.portfolio?.training?.enabled),now=Date.now();
  const r=labView(id||1,m.source,s,now);
- const api=market(m,fetch),clock=await api.time(),p={minutes:5,step:300000};
+ const api=market({...m,symbol:r.schedule[0].symbol},fetch),clock=await api.time(),p={minutes:5,step:300000};
  const end=Math.floor((clock-5000)/p.step)*p.step;
  const rows=await api.candles(p,end-49*p.step,end),book=await api.depth();
  const snapshot=liquiditySnapshot(rows.map(x=>({high:x[2],low:x[3],close:x[4],volume:x[5]})),book);
- const ok=r.schedule.length===10&&new Set(r.schedule.map(x=>x.symbol)).size===10&&
+ // Exercise price/fee math in memory, without sending controls or writing a ledger.
+ const trial=beginSeries(null,{side:'long',symbol:r.schedule[0].symbol,leverage:10},book,now);
+ const closed=updateSeries(trial.state,book,now,true);
+ const ok=Number.isFinite(closed.state.net)&&closed.events.length===1&&r.series.base===20&&r.schedule.length===10&&new Set(r.schedule.map(x=>x.symbol)).size===10&&
   r.schedule.filter(x=>x.control).length===5&&Object.keys(r.accounts).length===5&&
   snapshot.status==='ready'&&snapshot.book?.status==='ready'&&s.version===533;
  return {ok,hasAccount:!!row,enabled:s.enabled,recent:!!s.lastAttempt&&now-s.lastAttempt<1050000};
 }`;
 export async function verifyLab({token,sources,published,runFunction}){
- for(const path of ['endpoints/cryptoLab','tasks/asymmetricTick','lib/journal','endpoints/cryptoHistory','lib/asymmetric_runner','lib/liquidity_intelligence']){
+ for(const path of ['endpoints/cryptoLab','lib/reversal','tasks/asymmetricTick','lib/journal','endpoints/cryptoHistory','lib/asymmetric_runner','lib/liquidity_intelligence']){
   if(!sources[path])throw Error('Missing lab module '+path);
  }
  if(!sources['tasks/paperTick']?.includes('asymmetricTick'))throw Error('Missing lab dispatcher');
@@ -38,10 +42,10 @@ export async function verifyLab({token,sources,published,runFunction}){
   throw Error('Could not verify paper lab, public depth and 49 closed candles');
  }
  let r=await check();
- console.log('PASS 5.4.0 cloud lab, 5 accounts, 10 pairs, 5 control windows, 49 real candles and public depth.');
+ console.log('PASS 5.5.0 cloud lab, 5 accounts, 10 pairs, 5 control windows, 49 real candles, depth and read-only reversal math.');
  if(!published)return;
- const assets=[['/',['CRYPTO CORE 5.4.0','id="asymmetricLab"','id="tradeHistory"','lab-ui.js','lab.css']],
-  ['/lab-ui.js',['cryptoLab','cryptoHistory','alToggle','text/csv']],['/lab.css',['#events']]];
+ const assets=[['/',['CRYPTO CORE 5.5.0','id="asymmetricLab"','id="tradeHistory"','id="seriesPanel"','lab-ui.js','lab.css']],
+  ['/lab-ui.js',['cryptoLab','cryptoHistory','seriesOpen','seriesClose','alToggle','text/csv']],['/lab.css',['#events']]];
  for(const [path,markers] of assets){
   let ok=false;
   for(let i=0;i<4;i++){
@@ -52,9 +56,9 @@ export async function verifyLab({token,sources,published,runFunction}){
    }catch{}
    if(i<3)await delay(3000);
   }
-  if(!ok)throw Error('Hosted 5.4.0 asset unavailable '+path);
+  if(!ok)throw Error('Hosted 5.5.0 asset unavailable '+path);
  }
- console.log('PASS hosted CRYPTO CORE 5.4.0, lab UI and styles.');
+ console.log('PASS hosted CRYPTO CORE 5.5.0, lab UI and styles.');
  if(r.hasAccount&&r.enabled&&!r.recent){
   try{await runFunction(token,'tasks/asymmetricTick',sources,{},{});}catch{}
   r=await check();

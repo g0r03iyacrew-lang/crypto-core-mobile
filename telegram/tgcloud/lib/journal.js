@@ -76,7 +76,7 @@ export async function history(store,key,s,input={}){
  const {n,tail}=journal(s),start=n-tail.length;
  const {strategy='',symbol='',kind='all',before=n+1}=input;
  if(!Number.isSafeInteger(before)||before<1||before>n+1||
-   typeof strategy!=='string'||strategy&&!Object.hasOwn(s.accounts,strategy)||
+   typeof strategy!=='string'||strategy&&strategy!=='series'&&!Object.hasOwn(s.accounts,strategy)||
    typeof symbol!=='string'||symbol&&!/^[A-Z0-9]{2,12}USDT$/.test(symbol)||
    !['all','trades','entry','exit','skip','system'].includes(kind))throw Error('Проверьте фильтры журнала');
  const rows=[];
@@ -94,7 +94,7 @@ export async function history(store,key,s,input={}){
    if(row?.seq!==cursor)throw Error('Нарушена последовательность журнала');
    cursor--;
    if(strategy&&row.strategy!==strategy||symbol&&row.symbol!==symbol)continue;
-   if(kind==='trades'?!['entry','exit'].includes(row.kind):kind==='system'?!!row.strategy:kind!=='all'&&kind!==row.kind)continue;
+   if(kind==='trades'?!['entry','exit'].includes(row.kind):kind==='system'?['entry','exit','skip'].includes(row.kind):kind!=='all'&&kind!==row.kind)continue;
    rows.push(row);
   }
  }
