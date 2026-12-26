@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {dailySchedule,dueSlots,allocateSlots} from '../tgcloud/lib/time_distribution.js';
+const s=dailySchedule('2026-12-26','experiment-A');
+assert.equal(s.length,10);
+assert.deepEqual(s,dailySchedule('2026-12-26','experiment-A'));
+for(let i=1;i<s.length;i++)assert.equal(s[i].at-s[i-1].at,7200000);
+assert.equal(dueSlots(s,s[0].at).length,1);
+assert.equal(dueSlots(s,s[0].at,[s[0].id]).length,0);
+assert.equal(dueSlots(s,s[0].at+60000).length,0);
+assert.equal(dueSlots(s,s[0].at-1).length,0);
+assert.throws(()=>dailySchedule('2026-02-30','a'));
+assert.throws(()=>dailySchedule('2026-12-26','a',{interval:180}));
+const a=allocateSlots(s,['btc','BTC','ETH']);
+assert.equal(a[0].symbol,'BTC');
+assert.equal(a[1].symbol,'ETH');
+assert.equal(a[2].symbol,null);
+console.log('Time distribution tests passed');
