@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {initialLab,enterLab,settleLab} from '../tgcloud/lib/asymmetric_paper.js';
+const slot={id:'2026-12-26:0',index:0,symbol:'BTCUSDT',horizon:'scalp'};
+const obs={status:'ready',event:'sweep_lower',range:{location:0.1},relativeVolume:2,book:{status:'ready'}};
+const start=initialLab(),s=enterLab(start,slot,obs,{ask:100},1000);
+assert.equal(start.accounts.random.cash,1000);
+assert.equal(s.accounts.random.cash,980);
+assert.equal(s.accounts.breakout.positions.length,0);
+assert.deepEqual(enterLab(s,slot,obs,{ask:100},2000),s);
+const closed=settleLab(s,'BTCUSDT',{bid:105},2000);
+assert.equal(closed.accounts.random.closed,1);
+assert.equal(closed.accounts.random.positions.length,0);
+assert.ok(closed.accounts.random.net>0);
+assert.ok(Math.abs(closed.accounts.random.cash-1000-closed.accounts.random.net)<1e-8);
+assert.deepEqual(settleLab(s,'ETHUSDT',{bid:105},2000),s);
+console.log('Asymmetric paper tests passed');
