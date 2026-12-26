@@ -7,7 +7,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const positive=x=>Number.isFinite(x)&&x>0;
 const slip=RULES.slipPct/100;
 function account(){
- return {cash:RULES.capital,positions:[],closed:0,wins:0,net:0,fees:0,peak:RULES.capital,dd:0,trades:[],corrBlocks:0};
+ return {cash:RULES.capital,positions:[],closed:0,wins:0,net:0,fees:0,peak:RULES.capital,dd:0,trades:[],corrBlocks:0,byHorizon:{}};
 }
 export function initialLab(enabled=false){
  return {version:533,enabled,accounts:Object.fromEntries(STRATEGIES.map(id=>[id,account()])),
@@ -109,7 +109,10 @@ export function settleLab(previous,symbol,book,now){
    if(!reason)return true;
    const pnl=value-p.cost;
    a.cash+=value;a.closed++;a.wins+=Number(pnl>0);a.net+=pnl;a.fees+=fee;
-   a.trades.push({symbol,opened:p.opened,at:now,entry:p.entry,exit:price,pnl,reason,fees:p.entryFee==null?null:p.entryFee+fee});
+   if(p.horizon&&Object.hasOwn(HOLD,p.horizon)){
+    const h=a.byHorizon[p.horizon]??={n:0,wins:0,net:0};h.n++;h.net+=pnl;h.wins+=Number(pnl>0);
+   }
+   a.trades.push({symbol,horizon:p.horizon,qty:p.qty,cost:p.cost,cash:a.cash,opened:p.opened,at:now,entry:p.entry,exit:price,pnl,reason,fees:p.entryFee==null?null:p.entryFee+fee});
    a.trades=a.trades.slice(-20);
    return false;
   });

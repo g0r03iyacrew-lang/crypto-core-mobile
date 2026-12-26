@@ -23,7 +23,7 @@ export default async function(){
  return {ok,hasAccount:!!row,enabled:s.enabled,recent:!!s.lastAttempt&&now-s.lastAttempt<1050000};
 }`;
 export async function verifyLab({token,sources,published,runFunction}){
- for(const path of ['endpoints/cryptoLab','tasks/asymmetricTick','lib/learning_audit','lib/asymmetric_runner','lib/liquidity_intelligence']){
+ for(const path of ['endpoints/cryptoLab','tasks/asymmetricTick','lib/journal','endpoints/cryptoHistory','lib/asymmetric_runner','lib/liquidity_intelligence']){
   if(!sources[path])throw Error('Missing lab module '+path);
  }
  if(!sources['tasks/paperTick']?.includes('asymmetricTick'))throw Error('Missing lab dispatcher');
@@ -38,10 +38,10 @@ export async function verifyLab({token,sources,published,runFunction}){
   throw Error('Could not verify paper lab, public depth and 49 closed candles');
  }
  let r=await check();
- console.log('PASS 5.3.3 cloud lab, 5 accounts, 10 pairs, 5 control windows, 49 real candles and public depth.');
+ console.log('PASS 5.4.0 cloud lab, 5 accounts, 10 pairs, 5 control windows, 49 real candles and public depth.');
  if(!published)return;
- const assets=[['/',['PAPER · 5.3.3','id="asymmetricLab"','asymmetric-ui.js','asymmetric-ui.css']],
-  ['/asymmetric-ui.js',['cryptoLab','alToggle']],['/asymmetric-ui.css',['#asymmetricLab']]];
+ const assets=[['/',['CRYPTO CORE 5.4.0','id="asymmetricLab"','id="tradeHistory"','lab-ui.js','lab.css']],
+  ['/lab-ui.js',['cryptoLab','cryptoHistory','alToggle','text/csv']],['/lab.css',['#events']]];
  for(const [path,markers] of assets){
   let ok=false;
   for(let i=0;i<4;i++){
@@ -52,9 +52,9 @@ export async function verifyLab({token,sources,published,runFunction}){
    }catch{}
    if(i<3)await delay(3000);
   }
-  if(!ok)throw Error('Hosted 5.3.3 asset unavailable '+path);
+  if(!ok)throw Error('Hosted 5.4.0 asset unavailable '+path);
  }
- console.log('PASS hosted CRYPTO CORE 5.3.3, lab UI and styles.');
+ console.log('PASS hosted CRYPTO CORE 5.4.0, lab UI and styles.');
  if(r.hasAccount&&r.enabled&&!r.recent){
   try{await runFunction(token,'tasks/asymmetricTick',sources,{},{});}catch{}
   r=await check();
@@ -62,3 +62,17 @@ export async function verifyLab({token,sources,published,runFunction}){
  }
  console.log('Paper lab startup '+(!r.hasAccount?'awaiting setup':!r.enabled?'paused':'active, recent heartbeat confirmed'));
 }
+
+import {getFiles,runFunction} from './node_modules/@tgcloud/cli/src/api/endpoints.js';
+import {readdir,readFile} from 'node:fs/promises';
+const token=process.env.TGCLOUD_TOKEN||'',published=process.env.CHECK_PUBLISHED==='1';
+if(!/^app8681209681:[A-Za-z0-9_-]+$/.test(token))throw Error('Wrong app');
+const sources={};
+if(published){
+ let raw;
+ try{raw=(await getFiles(token)).canonical_modules;}catch{throw Error('Failed to check published lab');}
+ for(const [k,v] of Object.entries(raw))sources[k.replace(/\.js$/,'')]=v;
+}else{
+ for(const f of await readdir('tgcloud',{recursive:true}))if(f.endsWith('.js'))sources[f.slice(0,-3)]=await readFile('tgcloud/'+f,'utf8');
+}
+await verifyLab({token,sources,published,runFunction});

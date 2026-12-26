@@ -28,8 +28,6 @@ jobs:
           node-version: '22'
       - run: |
           npm ci --ignore-scripts --no-audit --no-fund
-          npx --no-install tgcloud push --help
-          grep -nE 'deleted|deletions|Deleted locally|removed|--force' node_modules/@tgcloud/cli/src/commands/{push,status}.js || true
           npm run build
           npm test
   update:
@@ -61,7 +59,7 @@ jobs:
           npm run build
           npm test
           npx --no-install tgcloud init --no-git
-      - name: Verify target and live market gateway before publishing
+      - name: Verify target and live order books before publishing
         env:
           TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
           CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
@@ -74,8 +72,8 @@ jobs:
           NO_COLOR=1 npx --no-install tgcloud fetch >"$RUNNER_TEMP/crypto-update-fetch.txt" 2>&1
           if grep -Eiq 'unresolved|server sent no source' "$RUNNER_TEMP/crypto-update-fetch.txt"; then echo 'Incomplete snapshot'; exit 1; fi
           NO_COLOR=1 npx --no-install tgcloud status >"$RUNNER_TEMP/crypto-update-status.txt" 2>&1
-          if grep -Eq "Deleted locally \(still (in snapshot|deployed)\):|^  - " "$RUNNER_TEMP/crypto-update-status.txt"; then echo 'Unexpected deletions; stopped'; exit 1; fi
-      - name: Publish market transport without resetting database
+          node check-market-update.mjs --plan
+      - name: Publish strategy lab without resetting database
         env:
           TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
         run: |
@@ -92,7 +90,7 @@ jobs:
             exit 1
           fi
           echo 'Cloud code and static update: published.'
-      - name: Verify public assets and deployed gateway
+      - name: Verify public assets and deployed journal
         env:
           TGCLOUD_TOKEN: ${{ secrets.CRYPTO_TGCLOUD_TOKEN }}
           CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}

@@ -15,10 +15,6 @@
     "crypto-paper-minute": {
       "task": "paperTick",
       "cron": "* * * * *"
-    },
-    "crypto-news-five-minutes": {
-      "task": "newsTick",
-      "cron": "*/5 * * * *"
     }
   }
 }
