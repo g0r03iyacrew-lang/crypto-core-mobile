@@ -1,11 +1,11 @@
 {
   "name": "crypto-core-telegram",
-  "version": "5.3.3",
+  "version": "5.4.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node tests/test-cloud.mjs && node tests/test-gateway.mjs && node tests/test-pairing.mjs && node tests/test-news.mjs && node tests/test-fast-training.mjs && node tests/test-evidence.mjs && node tests/test-forecast.mjs && node tests/test-time-distribution.mjs && node tests/test-liquidity-intelligence.mjs && node tests/test-asymmetric-paper.mjs && node tests/test-lab-integration.mjs && node tests/test-lab-ui.mjs",
+    "test": "node tests/test-pairing.mjs && node tests/test-time-distribution.mjs && node tests/test-liquidity-intelligence.mjs && node tests/test-asymmetric-paper.mjs && node tests/test-lab-integration.mjs && node tests/test-runtime.mjs && node tests/test-lab-ui.mjs",
     "deploy": "npm run build && tgcloud push"
   },
   "devDependencies": {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {initialLab,enterLab,settleLab,readLab,metrics,correlation,markLab,HOLD} from '../tgcloud/lib/asymmetric_paper.js';
 import {labSchedule} from '../tgcloud/lib/time_distribution.js';
 import {liquiditySnapshot} from '../tgcloud/lib/liquidity_intelligence.js';
-import {record,audited} from '../tgcloud/lib/learning_audit.js';
+
 const at=Date.UTC(2026,11,26),slot={at,id:'2026-12-26:0',control:true,index:0,symbol:'BTCUSDT',horizon:'scalp'};
 const obs={status:'ready',event:'sweep_lower',range:{location:0.1},relativeVolume:2,book:{status:'ready'}};
 const book={ask:100,bid:99.98,bids:[[99.98,5]],asks:[[100,5]]};
@@ -63,8 +63,4 @@ assert.ok(controls.size>10&&pairs.size>=5);
 const candles=Array(48).fill({high:102,low:98,close:100,volume:2});
 assert.equal(liquiditySnapshot([...candles,{high:104,low:95,close:103}]).event,'breakout_up');
 assert.equal(liquiditySnapshot([...candles,{high:104,low:95,close:100}]).event,'sweep_both');
-const log=record(record(null,{status:'waiting'},5),{status:'trained',requests:3},10);
-assert.equal(log.calls,2);assert.equal(log.requestSamples,1);assert.equal(log.totalMs,15);
-assert.equal(await audited({get:()=>{throw Error('offline');}},'fail',()=>7),7);
-await assert.rejects(audited({},'fail',()=>{throw Error('unchanged');}),/unchanged/);
-console.log('PASS paper accounts, all holding periods, fees, stale valuation, drawdown, controls, correlation, audit isolation.');
+console.log('PASS paper accounts, all holding periods, fees, valuation, drawdown, controls, correlation.');

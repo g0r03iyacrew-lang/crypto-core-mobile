@@ -1,5 +1,6 @@
 import {Paper38 as P} from './paper.js';
-import {market,verifyRows} from './public-market.js';
+import {commitLab,activity,journal} from './journal.js';
+import {market} from './public-market.js';
 import {labSchedule,dueSlots} from './time_distribution.js';
 import {liquiditySnapshot} from './liquidity_intelligence.js';
 import {readLab,enterLab,settleLab,markLab,metrics,correlation,openSymbols,RULES} from './asymmetric_paper.js';
@@ -14,44 +15,57 @@ function checkBook(book,source,symbol,at){
 async function batches(list,fn){
  for(let i=0;i<list.length;i+=2)await Promise.all(list.slice(i,i+2).map(fn));
 }
-function compact(s){
- // Keep an atomic journal below the existing KV ceiling. Never prune balances or counters.
- const over=()=>JSON.stringify(s).length>56000;
- while(over()&&s.observations.length>1)s.observations.shift();
- while(over()){
-  const a=Object.values(s.accounts).sort((a,b)=>b.trades.length-a.trades.length)[0];
-  if(a.trades.length<=1)throw Error('Paper state too large');
-  a.trades.shift();
+function missed(id,s,now){
+ const last=Math.max(s.since||0,s.lastAttempt||0);
+ if(!s.enabled||!last||last>=now)return [];
+ const events=[];
+ if(last<now-day)events.push({kind:'gap',at:now-day,from:last});
+ for(const plan of [labSchedule(id,now-day),labSchedule(id,now)]){
+  for(const slot of plan){
+   if(slot.at+60000<=Math.max(last,now-day)||slot.at+60000>now||slot.at<=s.lastAt||s.lastSlot===slot.id)continue;
+   events.push({kind:'missed',at:slot.at+60000,symbol:slot.symbol,horizon:slot.horizon,reason:'window'});
+  }
  }
- return s;
+ return events;
 }
 export function labView(id,source,s,now){
  const schedule=labSchedule(id,now);
  const next=schedule.find(t=>t.at+60000>now&&t.at>s.lastAt)??labSchedule(id,now+day)[0];
- const accounts=Object.fromEntries(Object.entries(s.accounts).map(([k,a])=>[k,{...a,...metrics(a,now)}]));
+ const accounts=Object.fromEntries(Object.entries(s.accounts).map(([k,a])=>{
+  const {trades,...summary}=a;
+  return [k,{...summary,...metrics(a,now)}];
+ }));
  return {source,at:now,enabled:s.enabled,legacy:!!s.legacy,accounts,schedule,next,
-  rules:RULES,observations:s.observations,lastAttempt:s.lastAttempt,issues:s.issues,errors:s.errors};
-}
-export function dueLab(id,s,now){
- return s.enabled&&dueSlots(labSchedule(id,now),now).some(t=>t.at>s.lastAt);
+  rules:RULES,historyCount:journal(s).n,observations:s.observations.filter(o=>schedule.some(t=>o.id===t.id)).map(o=>({id:o.id,opens:Object.values(o.decisions).filter(x=>x==='open').length})),lastAttempt:s.lastAttempt,issues:s.issues,errors:s.errors};
 }
 export async function setLab(store,id,source,enabled,now){
  const key=labKey(id,source);
  for(let i=0;i<3;i++){
   const prior=await store.get(key),s=readLab(prior);
-  s.enabled=enabled;
-  if((await store.compareAndSwap(key,prior,compact(s))).ok)return labView(id,source,s,now);
+  if(prior!=null&&s.enabled===enabled)return labView(id,source,s,now);
+  const next={...s,enabled,since:now,accounts:JSON.parse(JSON.stringify(s.accounts))};
+  const rows=[...missed(id,s,now),{kind:enabled?'start':'pause',at:now}];
+  if(await commitLab(store,key,prior,s,next,rows))return labView(id,source,next,now);
  }
  throw Error('Конфликт сохранения. Обновите лабораторию.');
 }
 // Both scheduler paths use one CAS for marks, exits, entries and the slot journal.
 // A simultaneous pause or a duplicate invocation invalidates this entire attempt.
-export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,inherit=false}){
+export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,inherit=false,defer=null}){
  const key=labKey(id,source),prior=await store.get(key),start=now();
- let s=readLab(prior,inherit);
+ const before=readLab(prior,inherit);
+ let s=before;
  const symbols=openSymbols(s),slot=s.enabled&&dueSlots(labSchedule(id,start),start).find(t=>t.at>s.lastAt);
  if(!symbols.length&&!slot&&prior!=null&&(!s.enabled||start-s.lastAttempt<900000))return {status:'waiting'};
  if(start<s.lastAttempt)return {status:'older'};
+ // Defer only a real entry window at a bar boundary, never idle minutes.
+ if(defer&&slot&&start%300000<5000){
+  try{await defer(Math.ceil((6000-start%60000)/1000));return {status:'queued'};}catch{}
+ }
+ const pending=missed(id,before,start);
+ // Do not clone the journal or old summaries in each position calculation.
+ const {journal:tail,...snapshot}=before;
+ s=JSON.parse(JSON.stringify(snapshot));
  const issues=[],api=symbol=>market({symbol,source},fetcher,now);
  // Deduplicate each symbol across all five accounts. Always service exits, even on pause.
  const books={};
@@ -75,7 +89,7 @@ export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,in
    const m=api(slot.symbol),clock=await m.time();
    if(clock<slot.at||clock>=slot.at+60000)throw Error('Outside window');
    const end=Math.floor(clock/five.step)*five.step,from=end-49*five.step;
-   const history=async a=>verifyRows(await a.candles(five,from,end),five,from,end);
+   const history=a=>a.candles(five,from,end);
    stage='history';
    const rows=await history(m),corr={};
    await batches(openSymbols(s).filter(sym=>sym!==slot.symbol),async sym=>{
@@ -97,6 +111,7 @@ export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,in
  s.lastAttempt=now();s.issues=issues;s.errors+=Number(issues.length>0);
  markLab(s,s.lastAttempt);
  readLab(s);
- if(!(await store.compareAndSwap(key,prior,compact(s))).ok)return {status:'conflict'};
+ const events=[...pending,...activity(before,s,slot,s.lastAttempt)];
+ if(!(await commitLab(store,key,prior,before,s,events)))return {status:'conflict'};
  return {status:issues.length?'partial':slot?'recorded':symbols.length?'marked':'waiting',open:openSymbols(s).length};
 }

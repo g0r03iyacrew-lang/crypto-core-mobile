@@ -13,6 +13,12 @@ const s=initialLab();s.lastAttempt=Date.now();
 const sdk=`const sample=${JSON.stringify({exists:true,...labView(11,'global',s,s.lastAttempt)})};
 window.Telegram={WebApp:{ready(){},expand(){},initData:'test',Serverless:{
  call(name,input,cb){
+  if(name==='cryptoHistory'){
+   const entry={kind:'entry',seq:7,at:sample.at,strategy:'random',symbol:'BTCUSDT',entry:80000,qty:.00024,fees:.02,cost:20};
+   const exit={...entry,kind:'exit',seq:8,opened:entry.at-1200000,exit:83300,pnl:.72,reason:'take'};
+   const rows=(input.before?[entry]:[exit]).filter(e=>(input.kind==='all'||e.kind===input.kind)&&(!input.strategy||input.strategy===e.strategy));
+   return cb(null,{rows,next:input.before?null:8,total:8});
+  }
   if(name!=='cryptoLab')return cb({message:'Offline test'});
   if(window.offline)return cb({message:'Offline'});
   if(input.action==='start')sample.enabled=true;
@@ -30,13 +36,13 @@ async function verify(){
    const check=(name,ok)=>{stage=frame.width+'-'+name;if(!ok)throw Error(stage);};
    const get=q=>d.querySelector(q);
    const click=async q=>{get(q).click();await new Promise(r=>setTimeout(r,20));};
-   await click('nav [data-nav="lab"]');
+   await click('nav [data-nav="asymmetricLab"]');
    check('accounts',d.querySelectorAll('#alReport .al-account').length===5&&get('#asymmetricLab').offsetWidth>0);
    check('paused',get('#alState').textContent==='Пауза');
    await click('#alToggle');
-   check('start',get('#alState').textContent==='Входы включены');
+   check('start',get('#alState').textContent==='В работе');
    await click('[data-fold="schedule"] summary');
-   check('schedule',d.querySelectorAll('[data-fold="schedule"] .al-row').length===10);
+   check('schedule',d.querySelectorAll('[data-fold="schedule"] .line').length===10);
    await click('.al-account summary');await click('#alRefresh');
    check('refresh',get('.al-account[open]'));
    d.querySelectorAll('#alReport details').forEach(e=>e.open=true);
@@ -44,6 +50,21 @@ async function verify(){
    check('layout',e.scrollWidth<=e.clientWidth+1&&e.getBoundingClientRect().right<=w.innerWidth+1);
    await click('#alToggle');
    check('pause',get('#alState').textContent==='Пауза');
+   await click('.al-account .quiet');
+   check('history-link',!get('#tradeHistory').hidden&&get('#strategy').value==='random');
+   await click('#events summary');
+   check('exit',get('#events').textContent.includes('Цель')&&get('#events').textContent.includes('Количество'));
+   check('history-layout',get('#tradeHistory').scrollWidth<=w.innerWidth);
+   await click('#more');check('pagination',d.querySelectorAll('#events details').length===2);
+   w.URL.createObjectURL=file=>{w.csvFile=file;return 'blob:test';};
+   w.HTMLAnchorElement.prototype.click=()=>{};
+   await click('#export');
+   const csv=await w.csvFile.text();
+   check('export',csv.includes('Вход')&&csv.includes('Выход')&&csv.split('\r\n').length===3);
+   get('#kind').value='exit';get('#kind').onchange();await new Promise(r=>setTimeout(r,20));
+   check('filter',d.querySelectorAll('#events details').length===1);
+   await click('nav [data-nav="rules"]');check('rules',!get('#rules').hidden);
+   await click('nav [data-nav="asymmetricLab"]');
    w.offline=true;await click('#alRefresh');check('offline',get('#alToggle').hidden);
    w.offline=false;await click('#alRefresh');check('recovery',get('#alState').textContent==='Пауза');
   }
@@ -68,5 +89,5 @@ try{
   '--user-data-dir='+home,'--virtual-time-budget=5000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:30000,env:{PATH:process.env.PATH,HOME:home,LANG:'C.UTF-8'}});
  if(!stdout.includes('<body>LAB-PASS</body>'))throw Error(stdout.match(/<body>(LAB-FAIL-[\w-]+)/)?.[1]||'Chrome did not finish');
- console.log('PASS Chrome 320/390/1280, navigation, 5 accounts, start, 10 slots, refresh, layout, pause, failure and recovery.');
+ console.log('PASS Chrome 320/390/1280, navigation, 5 accounts, start, 10 slots, refresh, layout, pause, journal, filters, pagination, CSV export, failure and recovery.');
 }finally{server.closeAllConnections();server.close();await rm(home,{recursive:true,force:true,maxRetries:3});}

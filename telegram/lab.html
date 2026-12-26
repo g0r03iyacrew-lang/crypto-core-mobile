@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c1118">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://telegram.org; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<title>CRYPTO CORE 5.4.0 · Лаборатория</title>
+<link rel="stylesheet" href="lab.css">
+<script defer src="https://telegram.org/js/telegram-web-app.js"></script>
+<script defer src="lab-ui.js"></script></head>
+<body>
+<header><div class="brand">
+<svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><path fill="#59e3bc" d="M17 1 32 9.5V16l-6-3.5L17 7 7 13v11l10 5 9-5v-6l6 3.5V28l-15 8L1 27V10Z"/><path fill="#8bbaff" d="m17 11 8 4.5-5 3-3-1.6-3 1.6 6 3.5-4 2.5L9 21v-6Z"/></svg>
+<div><strong>CRYPTO CORE</strong><small>5.4.0 &nbsp; / &nbsp; PAPER</small></div>
+<span id="alState" role="status">Загрузка</span>
+</div></header>
+<main id="cloudPanel">
+<div class="between"><span id="alStatus" role="status">Проверяем доступ…</span>
+<button id="alRefresh" aria-label="Обновить данные"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 5v6h-6M4 19v-6h6M5 8a8 8 0 0 1 15 3M4 13a8 8 0 0 0 15 3"/></svg></button></div>
+<div id="cloudPairPanel" class="box" hidden><h2>Привязка владельца</h2>
+<label>Одноразовый код<input id="cloudPairCode" type="password" maxlength="32" autocomplete="off"></label>
+<button id="pair" class="primary">Привязать</button></div>
+<div id="setup" class="box" hidden><h2>Новый эксперимент</h2>
+<p>Создайте пять виртуальных счетов по 1 000 USDT. Источник котировок закрепится за этим экспериментом.</p>
+<label>Источник<select id="source"><option value="global">Bybit Global</option><option value="eu">Bybit EU</option><option value="binance">Binance</option></select></label>
+<button id="create" class="primary">Создать счета</button></div>
+<section id="asymmetricLab" hidden>
+<div class="hero">
+<div class="kicker">Стоимость пяти счетов · USDT</div>
+<div id="total" class="total"></div><div id="change"></div>
+<div class="metrics" id="summary"></div>
+<button id="alToggle" class="primary">Запустить тест</button>
+<small id="pauseNote"></small>
+</div>
+<div id="notice"></div>
+<div id="alReport"></div>
+</section>
+<section id="tradeHistory" hidden>
+<div class="between"><h1>История</h1><button id="export" class="quiet">Скачать CSV</button></div>
+<div class="filters">
+<label>События<select id="kind"><option value="all">Все действия</option><option value="trades">Все сделки</option><option value="entry">Входы</option><option value="exit">Выходы</option><option value="skip">Пропуски</option><option value="system">Система</option></select></label>
+<label>Пара<select id="symbol"><option value="">Все пары</option></select></label>
+<label class="wide">Стратегия<select id="strategy"><option value="">Все стратегии</option></select></label>
+</div>
+<p class="hint">Время по Москве · суммы в USDT. Итог закрытия уже учитывает комиссии и проскальзывание.</p>
+<p id="historyStatus" role="status"></p><div id="events"></div>
+<button id="more" class="wide" hidden>Показать ещё</button>
+<p id="csvStatus" role="status"></p>
+</section>
+<section id="rules" hidden>
+<h1>Как идёт обучение</h1>
+<div class="box"><h2>Пять стратегий</h2>
+<p>Каждая получает одни и те же котировки и свой виртуальный счёт на 1 000 USDT. Правила фиксированы. Сравниваем закрытые сделки, прибыль на сделку и просадку. Данные пополняют статистику без автоматического изменения правил.</p>
+<div id="strategies"></div></div>
+<div class="box"><h2>Когда возможен вход</h2>
+<p>Каждые сутки по UTC выбирается случайная минута первого окна. Затем идут ещё девять окон с шагом в два часа. Все десять пар разные. Расписание показано по Москве.</p>
+<p>Для диапазона берутся 48 закрытых пятиминутных свечей перед проверяемой свечой. Четыре срока удержания чередуются от 30 минут до 72 часов.</p>
+<p>На каждом счёте до пяти позиций по 20 USDT. Повторный вход в открытую пару запрещён. При корреляции доходностей от 0,80 с открытой парой за четыре часа либо при неполных данных новый вход пропускается.</p></div>
+<div class="box"><h2>Как считается результат</h2>
+<p>Только виртуальные покупки без плеча. Используются доступные заявки стакана, комиссия 0,1% и дополнительное проскальзывание 0,05% в каждую сторону.</p>
+<p>Выход при −2%, +4% или по сроку. Сервер проверяет снимки примерно раз в минуту. Между проверками цена может пересечь порог и вернуться. Стоимость и просадка считаются по доступным оценкам.</p>
+<p>Пауза останавливает новые входы. За открытыми позициями сервер продолжает следить. Время в истории указано по Москве.</p></div>
+<div class="box"><h2>Источник котировок</h2><button id="health">Проверить BTC/USDT</button><p id="quote" role="status"></p></div>
+<div class="box"><h2>Архив</h2>
+<p>Журнал начинается с доступных записей версии 5.3.3. Для ранних закрытий часть полей может отсутствовать. Разбивка по срокам ведётся с 5.4.0. CSV выгружает все записи по выбранным фильтрам.</p>
+<button id="legacy" hidden>Скачать портфель 4.x</button><p id="legacyStatus" role="status"></p></div>
+</section>
+</main>
+<nav hidden aria-label="Разделы">
+<button data-nav="asymmetricLab" aria-current="page"><svg viewBox="0 0 24 24"><path d="M5 19v-6m7 6V5m7 14V9"/></svg>Стратегии</button>
+<button data-nav="tradeHistory"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></svg>История</button>
+<button data-nav="rules"><svg viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1-2-2Zm0 14c0-1 .9-2 2-2h12M9 8h6M9 12h4"/></svg>Правила</button>
+</nav>
+</body></html>
