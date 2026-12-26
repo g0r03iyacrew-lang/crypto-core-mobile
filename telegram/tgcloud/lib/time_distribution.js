@@ -18,7 +18,7 @@ export function allocateSlots(schedule,universe){
 }
 
 // Separate, repeatable random streams. A restart cannot redraw the control group.
-const universe='BTC ETH SOL XRP BNB DOGE ADA AVAX LINK LTC'.split(' ').map(x=>x+'USDT');
+export const universe='BTC ETH SOL XRP BNB DOGE ADA AVAX LINK LTC'.split(' ').map(x=>x+'USDT');
 function shuffle(list,seed){
  let x=2166136261;
  for(const c of seed)x=Math.imul(x^c.charCodeAt(0),16777619)>>>0;

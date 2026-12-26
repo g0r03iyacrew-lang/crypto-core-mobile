@@ -1,2 +1,2 @@
 UPDATE app8681209681 AIStudentAliceBot
-5.4.0 Strategy Lab — five paper strategies and a persistent trade journal
+5.5.0 Optional three-leg PAPER reversal experiment and linked journal

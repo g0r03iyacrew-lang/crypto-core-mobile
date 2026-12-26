@@ -65,7 +65,9 @@ if(linked.id){
   if(r.exists){
    const h=(await runFunction(token,'endpoints/cryptoHistory',sources,{kind:'all'},ctx))?.result;
    if(!Array.isArray(h?.rows)||!Number.isInteger(h.total)||h.rows.length>24||!r.accounts?.random)throw Error();
-   console.log('PASS owner-only lab and history endpoints verified in read-only mode.');
+   const seriesHistory=(await runFunction(token,'endpoints/cryptoHistory',sources,{strategy:'series',kind:'trades'},ctx))?.result;
+   if(!r.series||!Array.isArray(seriesHistory?.rows)||seriesHistory.rows.some(e=>e.strategy!=='series'))throw Error();
+   console.log('PASS owner-only lab, series and filtered history endpoints verified in read-only mode.');
   }
  }catch{fail('Owner lab or journal read failed.');}
 }

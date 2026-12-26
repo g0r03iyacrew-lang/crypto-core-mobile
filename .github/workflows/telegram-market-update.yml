@@ -50,7 +50,7 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: telegram/package-lock.json
-      - name: Build and verify 5.4.0 with the owner setting
+      - name: Build and verify 5.5.0 with the owner setting
         env:
           CRYPTO_TG_OWNER_ID: ${{ secrets.CRYPTO_TG_OWNER_ID }}
         run: |
@@ -98,10 +98,10 @@ jobs:
         run: |
           set -euo pipefail
           for i in 1 2 3 4; do
-            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '5.4.0' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
+            if curl -fsSL --max-time 25 "https://${EXPECTED_APP}.tgcloud.ai/" -o "$RUNNER_TEMP/crypto-market-index.html" && grep -Fq '5.5.0' "$RUNNER_TEMP/crypto-market-index.html"; then break; fi
             sleep 4
           done
-          grep -Fq 'CRYPTO CORE 5.4.0' "$RUNNER_TEMP/crypto-market-index.html"
+          grep -Fq 'CRYPTO CORE 5.5.0' "$RUNNER_TEMP/crypto-market-index.html"
           grep -Fq 'id="cloudPairPanel"' "$RUNNER_TEMP/crypto-market-index.html"
           grep -Fq 'id="asymmetricLab"' "$RUNNER_TEMP/crypto-market-index.html"
           grep -Fq 'id="tradeHistory"' "$RUNNER_TEMP/crypto-market-index.html"

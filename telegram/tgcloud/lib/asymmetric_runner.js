@@ -1,3 +1,4 @@
+import {beginSeries,updateSeries,pauseSeries,seriesView,checkSetup} from './reversal.js';
 import {Paper38 as P} from './paper.js';
 import {commitLab,activity,journal} from './journal.js';
 import {market} from './public-market.js';
@@ -35,7 +36,7 @@ export function labView(id,source,s,now){
   const {trades,...summary}=a;
   return [k,{...summary,...metrics(a,now)}];
  }));
- return {source,at:now,enabled:s.enabled,legacy:!!s.legacy,accounts,schedule,next,
+ return {source,at:now,enabled:s.enabled,legacy:!!s.legacy,accounts,schedule,next,series:seriesView(s.series,now),
   rules:RULES,historyCount:journal(s).n,observations:s.observations.filter(o=>schedule.some(t=>o.id===t.id)).map(o=>({id:o.id,opens:Object.values(o.decisions).filter(x=>x==='open').length})),lastAttempt:s.lastAttempt,issues:s.issues,errors:s.errors};
 }
 export async function setLab(store,id,source,enabled,now){
@@ -49,13 +50,42 @@ export async function setLab(store,id,source,enabled,now){
  }
  throw Error('Конфликт сохранения. Обновите лабораторию.');
 }
+// Owner commands have their own version. An old close command cannot close a
+// different series. Entries are never replayed on an ambiguous network error.
+export async function controlSeries(id,source,input,{store,fetcher,now=Date.now,inherit=false}){
+ const key=labKey(id,source),prior=await store.get(key),s=readLab(prior,inherit);
+ const old=s.series;
+ if(input.version!==(old?.version??0))throw Error('Состояние изменилось. Обновите лабораторию.');
+ let result;
+ if(input.action==='seriesPause'||input.action==='seriesResume'){
+  result=pauseSeries(old,input.action==='seriesPause',now());
+ }else{
+  const open=input.action==='seriesOpen';
+  if(!open&&input.action!=='seriesClose')throw Error('Неизвестная команда');
+  if(open&&old?.legs.length)throw Error('Серия уже открыта');
+  if(!open&&!old?.legs.length)throw Error('Нет открытой серии');
+  if(open)checkSetup(input);
+  const symbol=open?input.symbol:old.symbol;
+  let book,at;
+  try{
+   book=await market({source,symbol},fetcher,now).depth();
+   at=now();checkBook(book,source,symbol,at);
+  }catch{throw Error('Нет свежего стакана. Повторите позже.');}
+  result=open?beginSeries(old,input,book,at):updateSeries(old,book,at,true);
+ }
+ const next={...s,accounts:JSON.parse(JSON.stringify(s.accounts)),series:result.state};
+ if(!await commitLab(store,key,prior,s,next,result.events))throw Error('Счёт обновился. Проверьте историю перед повтором.');
+ return labView(id,source,next,now());
+}
 // Both scheduler paths use one CAS for marks, exits, entries and the slot journal.
 // A simultaneous pause or a duplicate invocation invalidates this entire attempt.
 export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,inherit=false,defer=null}){
  const key=labKey(id,source),prior=await store.get(key),start=now();
  const before=readLab(prior,inherit);
  let s=before;
- const symbols=openSymbols(s),slot=s.enabled&&dueSlots(labSchedule(id,start),start).find(t=>t.at>s.lastAt);
+ const normalSymbols=openSymbols(s),symbols=normalSymbols.slice(),slot=s.enabled&&dueSlots(labSchedule(id,start),start).find(t=>t.at>s.lastAt);
+ const seriesSymbol=before.series?.legs.length?before.series.symbol:null;
+ if(seriesSymbol&&!symbols.includes(seriesSymbol))symbols.push(seriesSymbol);
  if(!symbols.length&&!slot&&prior!=null&&(!s.enabled||start-s.lastAttempt<900000))return {status:'waiting'};
  if(start<s.lastAttempt)return {status:'older'};
  // Defer only a real entry window at a bar boundary, never idle minutes.
@@ -67,15 +97,29 @@ export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,in
  const {journal:tail,...snapshot}=before;
  s=JSON.parse(JSON.stringify(snapshot));
  const issues=[],api=symbol=>market({symbol,source},fetcher,now);
- // Deduplicate each symbol across all five accounts. Always service exits, even on pause.
+ // Share one fresh snapshot per symbol across the accounts and optional series. Always service exits, even on pause.
  const books={};
  await batches(symbols,async sym=>{
   try{
    const b=await api(sym).depth(),at=now();
    checkBook(b,source,sym,at);books[sym]={b,at};
-  }catch{issues.push('book:'+sym);}
+  }catch{if(normalSymbols.includes(sym))issues.push('book:'+sym);}
  });
- for(const sym of symbols){
+ let seriesEvents=[];
+ if(seriesSymbol){
+  const quote=books[seriesSymbol];
+  try{
+   if(!quote)throw Error('No price');
+   const result=updateSeries(before.series,quote.b,quote.at);
+   s.series=result.state;seriesEvents=result.events;
+  }catch{
+   const reason=quote?'depth':'book';
+   s.series.issue=reason;
+   if(before.series.issue!==reason)seriesEvents.push({strategy:'series',series:s.series.number,
+     symbol:seriesSymbol,kind:'error',reason,at:now()});
+  }
+ }
+ for(const sym of normalSymbols){
   if(books[sym]){
    try{s=settleLab(s,sym,books[sym].b,books[sym].at);continue;}
    catch{issues.push('depth:'+sym);}
@@ -111,7 +155,7 @@ export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,in
  s.lastAttempt=now();s.issues=issues;s.errors+=Number(issues.length>0);
  markLab(s,s.lastAttempt);
  readLab(s);
- const events=[...pending,...activity(before,s,slot,s.lastAttempt)];
+ const events=[...pending,...seriesEvents,...activity(before,s,slot,s.lastAttempt)].sort((a,b)=>a.at-b.at);
  if(!(await commitLab(store,key,prior,before,s,events)))return {status:'conflict'};
- return {status:issues.length?'partial':slot?'recorded':symbols.length?'marked':'waiting',open:openSymbols(s).length};
+ return {status:issues.length||seriesSymbol&&s.series.issue?'partial':slot?'recorded':symbols.length?'marked':'waiting',open:openSymbols(s).length};
 }
