@@ -5,7 +5,7 @@ import {collect} from './history.js';
 import {anchorAt,WARM_BUDGET} from './training_schedule.js';
 import {readNews} from './news_fetch.js';
 import {newsContext} from './evidence_core.js';
-import {forecastKey,HORIZONS,blankForecast,trainProfile,advance,overviewForecast} from './forecast_core.js';
+import {forecastKey,canIssue,HORIZONS,blankForecast,trainProfile,advance,overviewForecast} from './forecast_core.js';
 const order=['scalp','day','scalp','swing','scalp','day','scalp','position'];
 const progressKey=(id,m,p)=>forecastKey(id,m,p)+':progress';
 export async function forecastCycle(id,s,requested=null){
@@ -14,7 +14,7 @@ export async function forecastCycle(id,s,requested=null){
  if(!await cache.add('cc44:forecast-lock:'+id+':'+p.id+':'+slot,1,{ttl:150}))return{status:'running'};
  let prior=await kv.get(key),state=prior||blankForecast(p),now=Date.now(),approx=anchorAt(p,now),report=state.report,stale=!report||report.period!==S.period(p,approx);
  const due=HORIZONS[p.id].some(h=>state.ledgers[h.id]?.pending?.target<=approx),needed=HORIZONS[p.id].some(h=>!state.ledgers[h.id]?.pending&&report?.models[h.id]?.model);
- if(!stale&&!due&&!needed)return{status:'waiting',profile:p.id};
+ if(!stale&&!due&&(!needed||!canIssue(p,approx,now)))return{status:'waiting',profile:p.id};
  const api=market(m,fetch);
  try{
   const clock=await api.time(),anchor=anchorAt(p,clock);stale=!report||report.period!==S.period(p,anchor);
