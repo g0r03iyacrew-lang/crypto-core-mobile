@@ -7,7 +7,7 @@ registerHooks({resolve(spec,ctx,next){if(spec.endsWith('owner_generated.js'))ret
 const base='../tgcloud/',{fresh}=await import(base+'lib/state.js'),{labSchedule}=await import(base+'lib/time_distribution.js');
 const id=11,session={initData:{user:{id}}},m={source:'global',symbol:'BTCUSDT'};
 const s=fresh(m),row={userId:id,payload:JSON.stringify(s)},jobs=[],mem=new Map(),lock=new Set();
-let uid=id,dbRow=row,now=labSchedule(id,Date.UTC(2026,11,26))[0].at+300000;now-=now%300000;
+let uid=id,dbRow=row,now=labSchedule(id,Date.UTC(2026,11,29))[0].at;
 Date.now=()=>now;
 globalThis.fixture={
  tasks:{enqueue:async(name,args,t)=>jobs.push({name,t})},fetch:async()=>{throw Error('offline')},
@@ -26,20 +26,28 @@ assert.equal((await api({action:'start'},session)).enabled,true);
 assert.equal((await api({},session)).enabled,true);
 assert.equal((await tick()).status,'queued');assert.equal(jobs[0].name,'asymmetricTick');assert.equal(jobs.length,1);
 assert.equal((await tick()).status,'duplicate');assert.equal(jobs.length,1);
-assert.equal((await labTick()).status,'waiting');assert.equal((await api({},session)).lastAttempt,now);
+assert.equal((await labTick()).status,'partial');assert.equal((await api({},session)).lastAttempt,now);
 now+=60000;assert.equal((await tick()).status,'waiting');
 now+=840000;globalThis.fixture.tasks.enqueue=async()=>{throw Error('failed')};
 assert.equal((await tick()).status,'waiting');assert.equal((await api({},session)).lastAttempt,now);
 assert.equal((await api({action:'pause'},session)).enabled,false);now+=900000;
 assert.equal((await tick()).status,'waiting');assert.equal((await api({},session)).lastAttempt,now-900000);
 assert.deepEqual(s,JSON.parse(row.payload));
+assert.equal(jobs.length,1);
+now=labSchedule(id,now)[1].at;
+await api({action:'start'},session);
+assert.equal((await tick()).status,'partial'); // enqueue failed, fallback reached offline exchange
+await api({action:'pause'},session);
+now=labSchedule(id,now)[2].at;
+globalThis.fixture.tasks.enqueue=async()=>jobs.push('unused');
+assert.equal((await tick()).status,'waiting');assert.equal(jobs.length,1);
 const {default:journal}=await import(base+'endpoints/cryptoHistory.js');
 const {default:control}=await import(base+'endpoints/cryptoControl.js');
 await assert.rejects(journal({},{initData:{user:{id:42}}}),/Доступ/);
 await assert.rejects(control({action:'startResearch'},session),/Выберите/);
 const entries=await journal({},session);
-assert.deepEqual(entries.rows.map(e=>e.kind),['pause','start']);
-assert.equal((await api({},session)).historyCount,2);
+assert.deepEqual(entries.rows.map(e=>e.kind),['pause','error','start','pause','missed','error','start']);
+assert.equal((await api({},session)).historyCount,7);
 assert.equal((await api({},session)).enabled,false);
 const {finishLegacy,pendingExits}=await import(base+'lib/legacy_exits.js');
 const pos={...m,price:100,qty:1,stop:95,take:102,cost:100,rule:'example',due:now+30000};

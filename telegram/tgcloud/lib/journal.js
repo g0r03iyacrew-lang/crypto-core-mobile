@@ -49,7 +49,7 @@ export function activity(before,after,slot,at){
   for(const msg of now)if(!prev.includes(msg)){
    const [reason,symbol]=msg.split(':');rows.push({kind:'error',at,symbol,reason});
   }
- }else if(!now.length&&prev.length)rows.push({kind:'recovery',at});
+ }else if(!now.length&&prev.length&&(slot||Object.values(before.accounts).some(a=>a.positions.length)))rows.push({kind:'recovery',at});
  return rows.sort((a,b)=>a.at-b.at);
 }
 export async function commitLab(store,key,prior,before,state,events){
@@ -70,7 +70,7 @@ export async function commitLab(store,key,prior,before,state,events){
  state.observations=state.observations.slice(-10);
  for(const a of Object.values(state.accounts))a.trades=a.trades.slice(-2);
  if(JSON.stringify(state).length>56000)throw Error('Превышен размер пакета истории');
- return (await store.compareAndSwap(key,prior,state)).ok;
+ return (await store.compareAndSwap(key,prior,JSON.parse(JSON.stringify(state)))).ok;
 }
 export async function history(store,key,s,input={}){
  const {n,tail}=journal(s),start=n-tail.length;

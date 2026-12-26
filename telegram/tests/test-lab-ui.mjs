@@ -56,6 +56,11 @@ async function verify(){
    check('exit',get('#events').textContent.includes('Цель')&&get('#events').textContent.includes('Количество'));
    check('history-layout',get('#tradeHistory').scrollWidth<=w.innerWidth);
    await click('#more');check('pagination',d.querySelectorAll('#events details').length===2);
+   w.URL.createObjectURL=file=>{w.csvFile=file;return 'blob:test';};
+   w.HTMLAnchorElement.prototype.click=()=>{};
+   await click('#export');
+   const csv=await w.csvFile.text();
+   check('export',csv.includes('Вход')&&csv.includes('Выход')&&csv.split('\r\n').length===3);
    get('#kind').value='exit';get('#kind').onchange();await new Promise(r=>setTimeout(r,20));
    check('filter',d.querySelectorAll('#events details').length===1);
    await click('nav [data-nav="rules"]');check('rules',!get('#rules').hidden);
@@ -84,5 +89,5 @@ try{
   '--user-data-dir='+home,'--virtual-time-budget=5000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],
   {timeout:30000,env:{PATH:process.env.PATH,HOME:home,LANG:'C.UTF-8'}});
  if(!stdout.includes('<body>LAB-PASS</body>'))throw Error(stdout.match(/<body>(LAB-FAIL-[\w-]+)/)?.[1]||'Chrome did not finish');
- console.log('PASS Chrome 320/390/1280, navigation, 5 accounts, start, 10 slots, refresh, layout, pause, journal, filters, pagination, failure and recovery.');
+ console.log('PASS Chrome 320/390/1280, navigation, 5 accounts, start, 10 slots, refresh, layout, pause, journal, filters, pagination, CSV export, failure and recovery.');
 }finally{server.closeAllConnections();server.close();await rm(home,{recursive:true,force:true,maxRetries:3});}

@@ -9,7 +9,7 @@
   hybrid:['Пробой с объёмом','Ложный пробой снизу с объёмом от 1,5 среднего.']
  };
  const ids=Object.keys(strategies);
- const types={entry:'Вход',exit:'Выход',skip:'Пропуск',start:'Запуск',pause:'Пауза входов',error:'Проблема с данными',recovery:'Проверка пройдена',missed:'Окно пропущено',gap:'Перерыв в наблюдении'};
+ const types={entry:'Вход',exit:'Выход',skip:'Пропуск',start:'Запуск',pause:'Пауза входов',error:'Проблема с данными',recovery:'Котировки получены',missed:'Окно пропущено',gap:'Перерыв в наблюдении'};
  const events={sweep_lower:'Возврат снизу',sweep_upper:'Возврат сверху',sweep_both:'Обе границы',breakout_up:'Пробой вверх',breakout_down:'Пробой вниз',inside:'В диапазоне'};
  const reasons={skip:'Нет сигнала',missing:'Не хватает данных',correlated:'Высокая корреляция',duplicate:'Пара уже открыта',limit:'Лимит позиций',stop:'Стоп',take:'Цель',time:'По времени',book:'Стакан недоступен',depth:'Недостаточно заявок',clock:'Время биржи недоступно',history:'История неполная',correlation:'Нет корреляции',window:'Окно истекло'};
  const holds={scalp:'30 мин',day:'4 ч',swing:'24 ч',position:'72 ч'};
@@ -143,11 +143,11 @@
    catch(e){clearTimeout(timer);reject(e);}
   });
  }
- let section='asymmetricLab',state=null,busy=false,next=null,epoch=0;
+ let section='asymmetricLab',state=null,busy=false,next=null,epoch=0,browsing=false;
  const filters=()=>({kind:$('kind').value,strategy:$('strategy').value,symbol:$('symbol').value});
  async function showHistory(reset=true){
   if(!state?.exists)return;
-  const id=++epoch;
+  const id=++epoch;browsing=!reset;
   if(reset){$('events').replaceChildren();next=null;}
   $('more').hidden=true;$('historyStatus').textContent='Загружаем историю…';$('csvStatus').textContent='';
   try{
@@ -175,7 +175,7 @@
    if(action==='create')await rpc('cryptoControl',{action:'create',source:$('source').value});
    const r=await rpc('cryptoLab',{action:['start','pause'].includes(action)?action:'read'});
    if(typeof r?.exists!=='boolean')throw Error('Данные лаборатории недоступны.');
-   state=r;render(r);
+   state=r;render(r);if(section==='tradeHistory'&&r.exists)showHistory();
   }catch(e){
    state=null;$('alState').textContent='Нет связи';$('alState').className='';
    $('alStatus').textContent=e.message;$('alToggle').hidden=true;
@@ -233,7 +233,11 @@
  $('alToggle').onclick=()=>{if(state?.exists)load(state.enabled?'pause':'start');};
  $('pair').onclick=()=>load('pair');$('create').onclick=()=>load('create');
  $('alRefresh').onclick=()=>section==='tradeHistory'&&state?.exists?showHistory():load();
- const refresh=()=>{if(!document.hidden&&section==='asymmetricLab'&&state?.exists&&(state.enabled||Object.values(state.accounts).some(a=>a.positions.length)))load();};
+ const refresh=()=>{
+  if(document.hidden||!state?.exists||!(state.enabled||Object.values(state.accounts).some(a=>a.positions.length)))return;
+  if(section==='asymmetricLab')load();
+  else if(section==='tradeHistory'&&!browsing&&!$('events').querySelector('details[open]')&&$('events').childElementCount<=24&&!$('export').disabled&&window.scrollY<50)showHistory();
+ };
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&section==='asymmetricLab')load();});
  setInterval(refresh,60000);
  tg?.ready?.();load();

@@ -38,9 +38,6 @@ export function labView(id,source,s,now){
  return {source,at:now,enabled:s.enabled,legacy:!!s.legacy,accounts,schedule,next,
   rules:RULES,historyCount:journal(s).n,observations:s.observations.filter(o=>schedule.some(t=>o.id===t.id)).map(o=>({id:o.id,opens:Object.values(o.decisions).filter(x=>x==='open').length})),lastAttempt:s.lastAttempt,issues:s.issues,errors:s.errors};
 }
-export function dueLab(id,s,now){
- return s.enabled&&dueSlots(labSchedule(id,now),now).some(t=>t.at>s.lastAt);
-}
 export async function setLab(store,id,source,enabled,now){
  const key=labKey(id,source);
  for(let i=0;i<3;i++){
@@ -54,13 +51,17 @@ export async function setLab(store,id,source,enabled,now){
 }
 // Both scheduler paths use one CAS for marks, exits, entries and the slot journal.
 // A simultaneous pause or a duplicate invocation invalidates this entire attempt.
-export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,inherit=false}){
+export async function observeAsymmetric(id,source,{store,fetcher,now=Date.now,inherit=false,defer=null}){
  const key=labKey(id,source),prior=await store.get(key),start=now();
  const before=readLab(prior,inherit);
  let s=before;
  const symbols=openSymbols(s),slot=s.enabled&&dueSlots(labSchedule(id,start),start).find(t=>t.at>s.lastAt);
  if(!symbols.length&&!slot&&prior!=null&&(!s.enabled||start-s.lastAttempt<900000))return {status:'waiting'};
  if(start<s.lastAttempt)return {status:'older'};
+ // Defer only a real entry window at a bar boundary, never idle minutes.
+ if(defer&&slot&&start%300000<5000){
+  try{await defer(Math.ceil((6000-start%60000)/1000));return {status:'queued'};}catch{}
+ }
  const pending=missed(id,before,start);
  // Do not clone the journal or old summaries in each position calculation.
  const {journal:tail,...snapshot}=before;
